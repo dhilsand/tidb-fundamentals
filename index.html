@@ -551,6 +551,10 @@ COMMIT;</pre>
       <h2>Which snapshot does B use for the second read?</h2>
       <p>B begins with a balance of 100. A commits 200 between B’s two reads. Neither isolation level lets B see A’s unfinished update. The difference appears after A commits, while B’s transaction is still open.</p>
       <p>B sets its isolation level before starting. Both runs use <code>BEGIN PESSIMISTIC</code> because TiDB 8.5 requires that transaction mode for READ COMMITTED. To compare the two runs, restore the initial balance of 100 and change only the isolation level.</p>
+      <a class="lesson-diagram" href="images/tidb-07-isolation-levels.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-07-isolation-levels.jpeg" width="2720" height="1530" loading="lazy"
+             alt="With the same events (B begins, B reads, A commits $200, B reads again), REPEATABLE READ keeps one view from BEGIN and returns $100 twice, while READ COMMITTED takes a new view per statement and returns $100 then $200." />
+      </a>
       <pre>-- Session B
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 BEGIN PESSIMISTIC;
@@ -683,6 +687,10 @@ commit</pre>
 SELECT from_id, to_id, amount FROM transfers WHERE transfer_id = 'tx-7';</pre>
       <p>If the row says 42, 125 and 20, this transfer succeeded. The bank can report success without changing either balance again. If the accounts or amount differ, someone reused the ID for a different request. The bank must reject it.</p>
       <p>If there is no row, the first attempt might still be committing. A retry starts with the <strong>same</strong> insert for <code>tx-7</code>. If the original transaction wins, the duplicate ID stops the retry. The application rolls back that attempt and checks the record again in a fresh snapshot. It must never skip the insert and go straight to the debit.</p>
+      <a class="lesson-diagram" href="images/tidb-13-idempotent-retry.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-13-idempotent-retry.jpeg" width="2336" height="1752" loading="lazy"
+             alt="After a lost COMMIT reply, look up tx-7: stop if details match, reject if details differ, or treat no row yet as unknown and retry starting with INSERT tx-7. A duplicate rolls back and loops back to a fresh read." />
+      </a>
       <h2>Which errors deserve another attempt?</h2>
       <p>A <a href="#lesson=deadlocks">deadlock</a> (1213), lock wait timeout (1205) or optimistic write conflict (9007) can be temporary. Roll back any open transaction and start the whole decision again, including the balance check. Limit the number of attempts and increase the delay between them. A little randomness helps keep competing clients from retrying at exactly the same time.</p>
       <p>Insufficient funds is a decision, not a temporary database error. A new attempt will not fix a misspelled column either. And a database rollback cannot undo a payment already sent to an external service.</p>
@@ -692,10 +700,18 @@ SELECT from_id, to_id, amount FROM transfers WHERE transfer_id = 'tx-7';</pre>
       <p>The sample table has two accounts in Lima: 42 holds 100 and 125 holds 40. Account 87 in Kyoto holds 60. Only 42 meets both conditions. The question is whether TiDB also has to examine 87 to find out.</p>
       <pre>SELECT id, balance FROM accounts
 WHERE city = 'Lima' AND balance &gt;= 50;</pre>
+      <a class="lesson-diagram" href="images/tidb-14a-composite-index-order.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-14a-composite-index-order.jpeg" width="2720" height="1530" loading="lazy"
+             alt="For City = Lima and balance at least $50, a city-first index reads 1 entry (Lima, $100, ID 42). A balance-first index reads 2 entries, including Kyoto at $60 which it rejects, to return the same ID 42 and $100." />
+      </a>
       <p>An index on several columns is called a <strong>composite index</strong>. With <code>(city, balance)</code>, all Lima entries are together, ordered by balance. TiDB can start at the first Lima balance of at least 50 and stop at the end of Lima. Only account 42 is in that range.</p>
       <p>With <code>(balance, city)</code>, TiDB can skip the balance of 40. But the next entry is 60 in Kyoto. It must read that entry to rule it out before it reaches 100 in Lima. Both indexes are covering indexes for this query: TiDB has all the required values without fetching the account rows.</p>
       <h2>What does the next write cost?</h2>
       <p>The two indexes above are alternatives to the sample’s city-only index. If account 42 goes from 100 to 80, the city-only entry still says Lima, 42. Either composite index has to remove the entry for 100 and write one for 80. Every transfer would add that work for both accounts.</p>
+      <a class="lesson-diagram" href="images/tidb-14b-index-write-cost.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-14b-index-write-cost.jpeg" width="2720" height="1530" loading="lazy"
+             alt="When account 42 in Lima changes from $100 to $80, a city-only index key (Lima, 42) stays unchanged, while an index on city and balance must remove (Lima, 100, 42) and insert (Lima, 80, 42)." />
+      </a>
       <p>City first is useful for this query. If a report often asks for all balances above 50 regardless of city, balance first puts those entries together. The best order depends on what the bank asks most often and how much extra work it can afford on writes. The <a href="#lesson=plans">execution plan</a> shows which index TiDB chose.</p>
     </article>
     <article id="plans" hidden>
@@ -703,6 +719,10 @@ WHERE city = 'Lima' AND balance &gt;= 50;</pre>
       <p>The indentation shows which steps supply data to another step. The top line produces the final result. In the <strong>Index lookup</strong> plan, the two indented lines below it describe two stages of the same lookup.</p>
       <p><code>IndexRangeScan</code> finds the two IDs for Lima, 42 and 125. This builds the list of rows to fetch. <code>TableRowIDScan</code> uses that list to fetch two records. <code>IndexLookUp</code> returns the two balances. Adding all three row counts would count the same accounts repeatedly.</p>
       <p>The <strong>Covering</strong> query asks for IDs instead. The index already has both, so the record fetch disappears. The <strong>Sum</strong> query shows another possibility: TiKV reads all three records, drops Kyoto and sends two subtotals. TiDB adds them and returns just one row. A small result does not imply a small scan.</p>
+      <a class="lesson-diagram" href="images/tidb-15-execution-plan-flow.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-15-execution-plan-flow.jpeg" width="2720" height="1530" loading="lazy"
+             alt="Inside TiKV, Region A filters out Kyoto ($60) and produces subtotal $100 for account 42, while Region B produces subtotal $40 for account 125. Only those two subtotals go to the TiDB server, which returns $100 + $40 = $140." />
+      </a>
       <h2>When should I distrust an estimate?</h2>
       <pre>EXPLAIN SELECT balance FROM accounts WHERE city = 'Lima';
 EXPLAIN ANALYZE SELECT balance FROM accounts WHERE city = 'Lima';</pre>
@@ -724,6 +744,10 @@ SHOW TABLE accounts REGIONS;</pre>
       <h2>When does TiDB make a query wait?</h2>
       <p>Think of the group’s budget as a bucket of tokens. Work spends tokens and TiDB adds 600 RU worth of tokens each second. At 800 RU/s, the group spends 200 RU/s more than it gets back. Any reserve eventually runs out.</p>
       <p>In this example the group cannot borrow spare capacity. Once the bucket empties, TiDB makes requests wait for more tokens. That delay is called <strong>throttling</strong>. A small query can wait behind the reports even if the query itself is quick to run.</p>
+      <a class="lesson-diagram" href="images/tidb-16-resource-control-budget.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-16-resource-control-budget.jpeg" width="2720" height="1530" loading="lazy"
+             alt="At 200 statements per second with bursting off, 4 RU per statement needs 800 RU/s (200 RU/s over the 600 RU/s budget), while 2 RU per statement needs 400 RU/s and fits within the same budget." />
+      </a>
       <h2>Would a larger budget help?</h2>
       <p>At 400 RU/s, demand fits within the same 600 RU/s budget. Raising the limit would not explain or fix a delay caused by a row lock. Before changing the budget, <a href="#lesson=troubleshooting">find out where the request spent its time</a>.</p>
     </article>
@@ -755,6 +779,10 @@ LEFT JOIN information_schema.cluster_tidb_trx AS t
   ON t.id = w.current_holding_trx_id
 LIMIT 10;</pre>
       <p>The <code>waiting</code> column names the transaction that cannot proceed. <code>blocking</code>, <code>start_time</code> and <code>state</code> identify the lock holder and show how long it has been open and what it is doing. If it is idle, look for application work between its update and its commit.</p>
+      <a class="lesson-diagram" href="images/tidb-17-lock-wait-timeline.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-17-lock-wait-timeline.jpeg" width="2720" height="1530" loading="lazy"
+             alt="A holds the lock on account 42 while idle. A live check while B is waiting shows B waits for A, then B hits timeout 1205 before A commits. A later live check shows no active wait." />
+      </a>
       <p>These views require permission and show live activity. An empty result after a timeout does not rule out a lock wait. The blocker may already have finished. Check the logs and deadlock records for the original interval, and <a href="#lesson=recovery">check the transaction outcome before retrying</a>.</p>
       <h2>Why can a query stall when all the stores are online?</h2>
       <p>TiDB may already know where to find account 42 but still need a new <a href="#lesson=time&amp;section=3">read timestamp</a> from Placement Driver (PD). PD has its own voting members, separate from the copies of each TiKV Region.</p>
@@ -809,6 +837,10 @@ SELECT ROW_COUNT();</pre>
     <article id="compatibility" hidden>
       <h2>Does an empty search reserve the range?</h2>
       <p>The example uses an indexed range scan at REPEATABLE READ. MySQL’s InnoDB engine can lock the empty space between IDs 42 and 87. That <strong>gap lock</strong> makes B wait. TiDB does not reserve the interval, so B can open account 60 immediately. If the rule depends on the entire range staying empty, use a <a href="#lesson=gaps&amp;variant=guard">shared guard row</a>.</p>
+      <a class="lesson-diagram" href="images/tidb-11-gap-locks.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-11-gap-locks.jpeg" width="2720" height="1530" loading="lazy"
+             alt="When A searches 42 < id < 87 FOR UPDATE with no matches, TiDB leaves the open interval unshaded so B inserts 60. MySQL InnoDB holds a gap lock across the interval so B waits." />
+      </a>
       <details><summary>What if the query asks for exactly ID 60?</summary>
         <p>An exact lookup is different from a range scan. At REPEATABLE READ, TiDB’s Point Get and Batch Point Get can lock a missing primary or unique key. Under READ COMMITTED they do not lock nonexistent keys. Even protecting 60 would leave 61 available.</p>
       </details>
