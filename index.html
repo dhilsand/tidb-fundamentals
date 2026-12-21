@@ -449,6 +449,10 @@ index  / accounts / city / Lima / 125</pre>
       <h2>How can an index bring the hotspot back?</h2>
       <p>Suppose the bank also needs a list of recently opened accounts. It adds an index sorted by opening time, with ID to break ties: <code>(created_at, id)</code>. Each new account now adds two entries, one in the table and one in the index. The two lists have their own Region boundaries.</p>
       <p>In <strong>Spread IDs + time index</strong>, the account IDs still spread evenly. But all the accounts opened in the same short period, so all 1,000 index entries go to the newest time range. Changing the ID cannot move an entry out of that range because the index sorts by time first.</p>
+      <a class="lesson-diagram" href="images/tidb-03-time-index-hotspot.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-03-time-index-hotspot.jpeg" width="1344" height="756" loading="lazy"
+             alt="Four new accounts (ID 1, 1001, 2001 and 3001) each write one row to a different ID range, but all four opening-time index entries land in the same Newest range." />
+      </a>
       <h2>Which writes are piling up?</h2>
       <p>At the end of the import, the busiest ID range gets only 250 rows, but the busiest time range gets 1,000 index entries. To understand a hotspot, ask where each new entry goes, including the entries outside the table itself.</p>
       <p>Spreading writes helps when the operations are independent. A transfer is different: <a href="#lesson=transactions">the bank must save two changes together</a>, even when they go to different stores.</p>
@@ -457,6 +461,10 @@ index  / accounts / city / Lima / 125</pre>
       <h2>Where did the extra 20 come from?</h2>
       <p>Account 42 is in Region A and account 125 is in Region B. A transfer moves 20 from 42 to 125. Both changes commit together at timestamp 20. Before the commit, the balances are 100 and 40. After it, they are 80 and 60. Either pair totals 140.</p>
       <p>Two separate reads can still combine the old 100 with the new 60. Neither value is uncommitted. The mistake is adding values from two different snapshots. A single ordinary <code>SELECT SUM(…)</code> uses one snapshot for both Regions. It can finish after the transfer and still correctly return the earlier total.</p>
+      <a class="lesson-diagram" href="images/tidb-05a-mixed-snapshots.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-05a-mixed-snapshots.jpeg" width="1344" height="756" loading="lazy"
+             alt="Two separate queries pick $100 for account 42 before commit 20 and $60 for account 125 after it, totaling $160. One query uses snapshot 18 for both rows and totals $140." />
+      </a>
       <h2>Which timestamp answers which question?</h2>
       <table class="demo-table">
         <thead><tr><th>Timestamp</th><th>Question</th><th>In the example</th></tr></thead>
@@ -473,6 +481,10 @@ index  / accounts / city / Lima / 125</pre>
       <details id="clockDetails"><summary>Optional: How does TiDB encode and display a timestamp?</summary>
       <p>Consider two independent transactions, A and B. A’s client clock is 6 milliseconds fast and B’s is 4 milliseconds slow. By those clocks, B appears to finish at +9 ms, before A even starts at +16 ms. In reality A started first.</p>
       <p>Each timestamp has two parts: a physical time in milliseconds and a logical counter that orders events within the same millisecond. Servers can request timestamps in batches, so the numbers need not be consecutive.</p>
+      <a class="lesson-diagram" href="images/tidb-05b-shared-clock.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-05b-shared-clock.jpeg" width="1344" height="756" loading="lazy"
+             alt="Skewed client clocks report A starts at +16 ms and B commits at +9 ms, reversing the true order. PD assigns both starts +10 ms with counters 4 and 5, then B commits at +13 ms and A commits at +18 ms." />
+      </a>
       <section class="fund-lab" aria-labelledby="clockTitle">
         <h3 id="clockTitle">Two starts in the same millisecond</h3>
         <p>PD gives both starts the same physical time, +10 ms. The counters 4 and 5 put A first. Times are relative to midnight UTC on January 1, 2026. Selecting an event shows how TiDB packs both parts into one number.</p>
@@ -513,6 +525,10 @@ COMMIT;</pre>
       <p>If either count is not one, the application must issue <code>ROLLBACK</code> and stop. The comments show where the application makes that decision. SQL does not enforce it just because the updates are in a transaction.</p>
       <h2>What changes outside an explicit transaction?</h2>
       <p>With autocommit enabled and no <code>BEGIN</code>, each statement is its own transaction. The first update saves 80 while the other account still holds 40. A reader can now see 120. A later <code>ROLLBACK</code> cannot undo the first update.</p>
+      <a class="lesson-diagram" href="images/tidb-04-atomic-transfer.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-04-atomic-transfer.jpeg" width="1344" height="756" loading="lazy"
+             alt="In one transaction with a single COMMIT, an outside reader sees $140 before, during and after the transfer. Under autocommit, two separate COMMIT gates expose an intermediate $80 + $40 = $120 reading." />
+      </a>
       <h2>Does a failed credit undo a successful debit?</h2>
       <p>In <strong>Statement failure</strong>, the credit refers to a misspelled column. Only that statement fails. The transaction remains open with the debit pending. An unconditional <code>COMMIT</code> would make the total 120. Some errors end the transaction automatically, but this one does not. On an error, roll back any open transaction before trying again.</p>
       <p>One transaction lets the bank save both changes or discard both. A single query sees the pair before the transfer or after it. <a href="#lesson=time">What if a customer reads the balances in two separate queries?</a></p>
@@ -522,6 +538,10 @@ COMMIT;</pre>
       <p>The first writer commits 100 at timestamp 10. The next writer starts at 14 and commits 200 at 20. A read at 12 is before that update starts. A read at 18 is after it starts but before it commits. In both cases, 100 is the latest committed value the reader can see.</p>
       <p>At 25, the third writer has started, but its 300 will not commit until 30. The reader gets 200. This rule describes another transaction’s changes. A writer also sees its own unfinished changes.</p>
       <p>A delete works the same way. TiKV adds a version that marks the row as deleted. A snapshot from before the delete can still find the earlier row.</p>
+      <a class="lesson-diagram" href="images/tidb-06a-mvcc-versions.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-06a-mvcc-versions.jpeg" width="1344" height="756" loading="lazy"
+             alt="Account 42 holds $100 from Commit 10 to 20, $200 from 20 to 30, and $300 from 30 onward. Reads at 12 and 18 both see $100 because the $200 update that started at 14 has not committed yet." />
+      </a>
       <details><summary>Does TiKV keep every version forever?</summary>
         <p>No. TiKV periodically removes versions that readers no longer need. Suppose 25 is the oldest snapshot it still has to support. TiKV must keep the version committed at 20 to answer that read, but it can remove the one committed at 10.</p>
       </details>
@@ -557,6 +577,10 @@ ROLLBACK;</pre>
       <h2>Why did neither writer have to wait?</h2>
       <p>Each session reads 140 and expects to leave 110. A locks account 42 when it subtracts 30. B subtracts 30 from account 125, so it never needs A’s lock. Neither update locks all the rows that the earlier <code>SELECT SUM</code> read.</p>
       <p>Now imagine running the withdrawals one at a time. Whoever goes second sees 110 and refuses to leave only 80. The guarantee that the result must match some one-at-a-time order is called <strong>serializability</strong>. TiDB’s REPEATABLE READ gives each transaction a consistent snapshot but does not give that stronger guarantee.</p>
+      <a class="lesson-diagram" href="images/tidb-10-write-skew.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-10-write-skew.jpeg" width="1152" height="864" loading="lazy"
+             alt="A and B both read the combined $140 total and pass the $100 minimum check before either writes. A withdraws $30 from 42 and B withdraws $30 from 125, leaving $70 + $10 = $80." />
+      </a>
       <h2>Why lock both rows for one withdrawal?</h2>
       <p>The decision depends on both balances. Every writer must lock both rows before checking the total, always in the same order. The bank uses the current values returned by the locking reads, not a later ordinary SELECT that might still use an older snapshot.</p>
       <pre>BEGIN PESSIMISTIC;
@@ -572,6 +596,10 @@ COMMIT;</pre>
     <article id="modes" hidden>
       <h2>When do two writers discover a conflict?</h2>
       <p>Both sessions start at 100. A proposes 200, B proposes 300, then A tries to commit first. These are replacements, not deposits. B is asking to set the balance to 300 regardless of what A wrote.</p>
+      <a class="lesson-diagram" href="images/tidb-08-transaction-modes.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-08-transaction-modes.jpeg" width="1344" height="756" loading="lazy"
+             alt="In pessimistic mode, B waits on A's lock during UPDATE and later saves $300 after A commits $200. In optimistic mode, both buffer private changes, A commits $200, and B's commit is rejected." />
+      </a>
       <table class="demo-table">
         <thead><tr><th>Step</th><th>BEGIN PESSIMISTIC</th><th>BEGIN OPTIMISTIC</th></tr></thead>
         <tbody>
@@ -593,6 +621,10 @@ SELECT balance FROM accounts WHERE id = 42 FOR UPDATE;
 -- After A commits, B has the lock. Try an ordinary read:
 SELECT balance FROM accounts WHERE id = 42;
 ROLLBACK;</pre>
+      <a class="lesson-diagram" href="images/tidb-09-locking-read-snapshot.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-09-locking-read-snapshot.jpeg" width="1344" height="756" loading="lazy"
+             alt="After A commits $200, B's resumed SELECT FOR UPDATE locks and returns the current $200, while B's subsequent ordinary SELECT still reads B's starting snapshot of $100." />
+      </a>
       <p>The locking read tells B what the row holds <em>now</em>. It does not replace B’s starting snapshot. After A commits, the ordinary read still returns 100 under REPEATABLE READ. Under READ COMMITTED it takes a fresh snapshot and returns 200. Either level also shows B its own changes.</p>
       <p>B should base its decision on the value it got from <code>SELECT FOR UPDATE</code>. It keeps the lock until it commits or rolls back. That is why the check and the update belong in the same explicit transaction.</p>
       <p>Here B protected one row. <a href="#lesson=skew">What if the bank’s decision depends on the sum of two balances?</a></p>
@@ -621,6 +653,10 @@ INSERT INTO accounts VALUES (60, 'Kyoto', 25);</pre>
       <p>In <strong>Optimistic conflict</strong>, another writer changed account 125 after the transfer began. Region B rejects the credit during prewrite. Even if Region A already prepared the debit, TiDB must roll it back. No other customer sees that 80. A <a href="#lesson=modes">pessimistic writer</a> would usually encounter the competing writer during the update instead.</p>
       <h3>2. Record one decision</h3>
       <p>If both prewrites succeed, TiDB obtains a <a href="#lesson=time&amp;section=2">commit timestamp</a> and commits the primary in Region A. That makes the transfer final for <em>both</em> accounts at that timestamp. Region B can finish recording the same decision later.</p>
+      <a class="lesson-diagram" href="images/tidb-12-distributed-commit.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-12-distributed-commit.jpeg" width="1152" height="864" loading="lazy"
+             alt="After both Regions prepare pending values ($80 and $60), committing the primary key in Region A commits the whole transfer. Region B's secondary key still has local work pending and checks the primary for the single decision." />
+      </a>
       <p>A reader that needs the new balance in B may still find a lock. It can check the primary, learn that the transfer committed and resolve the lock. It cannot simply return the old 40 alongside the new 80. A snapshot before the commit still sees 100 and 40.</p>
       <p>In <strong>Reply lost</strong>, the primary committed before the connection failed. The database has one final decision, but the bank never received it. <a href="#lesson=recovery">Is it safe to send the transfer again?</a></p>
     </article>
@@ -745,6 +781,10 @@ LIMIT 10;</pre>
       <h2>Which payment did the report miss?</h2>
       <p>Payment A starts at 14 but commits at 20. Payment B starts later, at 15, and commits first, at 16. The report at 18 correctly sees only B. The problem comes when it saves 15 as the position to start from next time.</p>
       <p>By the next run A has committed, but its recorded start time is still 14. The filter excludes it. The same mistake can happen with increasing IDs assigned before commit.</p>
+      <a class="lesson-diagram" href="images/tidb-06b-cursor-skip.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-06b-cursor-skip.jpeg" width="1344" height="756" loading="lazy"
+             alt="Payment A starts at 14 and commits at 20; payment B starts at 15 and commits at 16. A report at 18 sees only B and saves cursor 15, so the next run for time greater than 15 skips A even after A commits." />
+      </a>
       <h2>Which order does the report need?</h2>
       <p>A stream that publishes changes in commit order puts B before A. After processing B, the report can save its position in that stream and pick up A next time. Rereading a short overlap and removing duplicates only helps if every late payment falls inside that overlap.</p>
     </article>

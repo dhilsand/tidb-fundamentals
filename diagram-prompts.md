@@ -2,7 +2,7 @@
 
 **24 independent prompts.** Each fenced block is the entire prompt for one image. Copy just that block into a new generation. Prompt IDs stay stable as the course evolves. Follow the placement notes: 01B now belongs in lesson 18, 06B in 19, and 11 in 22.
 
-**Already generated in `images/`:** 01A, 01B, 01C, 02A, 02B, 02C.
+**Already generated in `images/` (16 of 24):** 01A, 01B, 01C, 02A, 02B, 02C, 03, 04, 05A, 05B, 06A, 06B, 08, 09, 10, 12. **Remaining (8):** 07, 11, 13, 14A, 14B, 15, 16, 17.
 
 ## Generate these eight first
 
