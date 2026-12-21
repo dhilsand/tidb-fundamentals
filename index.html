@@ -1,0 +1,1966 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TiDB fundamentals</title>
+<meta name="description" content="Interactive 22-lesson guide to how TiDB 8.5 stores data, coordinates transactions, and runs queries. Runs locally in a browser with no setup." />
+<meta property="og:title" content="TiDB fundamentals" />
+<meta property="og:description" content="Interactive 22-lesson guide to how TiDB 8.5 stores data, coordinates transactions, and runs queries." />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://dhilsand.github.io/tidb-fundamentals/" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232453a6'/%3E%3Cpath d='M8 9h16v4H8zm0 6h16v3.5H8zm0 5.5h16V24H8z' fill='%23fff' transform='skewX(-12) translate(3 0)'/%3E%3C/svg%3E" />
+<script>
+// Resolve the theme before first paint, including when opened as a local file.
+const themeKey = "tidb-reference-theme";
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+let themePreference = "system";
+try {
+  const saved = localStorage.getItem(themeKey);
+  if (saved === "light" || saved === "dark") themePreference = saved;
+} catch (error) {
+  console.warn("Could not read the reference theme; using the system setting.", error);
+}
+function applyTheme() {
+  document.documentElement.dataset.theme = themePreference === "system"
+    ? (systemDark.matches ? "dark" : "light") : themePreference;
+}
+applyTheme();
+systemDark.addEventListener("change", applyTheme);
+</script>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-alt: #f1f5f9;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --muted: #475569;
+    --code-bg: #0f172a;
+
+    --read: #2563eb;
+    --read-ink: #1e40af;
+    --read-bg: #eff6ff;
+    --read-border: #93c5fd;
+
+    --write: #d97706;
+    --write-bg: #fffbeb;
+    --write-border: #fcd34d;
+
+    --lock-ink: #9f1239;
+    --lock-bg: #fff1f2;
+
+    --accent: #2453a6;
+    --accent-ink: #183c79;
+    --accent-bg: #f0f5ff;
+    --accent-active: #dbe8ff;
+    --accent-border: #92b3e6;
+
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0e151f;
+    --surface: #17212e;
+    --surface-alt: #233143;
+    --border: #303f51;
+    --border-strong: #50637a;
+    --text: #e7eef7;
+    --muted: #bdcadb;
+    --code-bg: #0a1019;
+
+    --read: #85baff;
+    --read-ink: #bad8ff;
+    --read-bg: #172f4d;
+    --read-border: #457ab4;
+
+    --write: #f3bc68;
+    --write-bg: #352a1c;
+    --write-border: #a87634;
+
+    --lock-ink: #ffbdc8;
+    --lock-bg: #3b202e;
+
+    --accent: #96befa;
+    --accent-ink: #c6dcff;
+    --accent-bg: #192e4b;
+    --accent-active: #233f67;
+    --accent-border: #4b70a3;
+
+  }
+
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html { background:var(--bg); color:var(--text); font:16px/1.55 var(--sans); scrollbar-gutter:stable; }
+  body,h1,h2,h3,p,pre,ol,dl,dd { margin:0; }
+  h1,h2,h3 { font-family:Helvetica,Arial,sans-serif; line-height:1.22; text-wrap:balance; letter-spacing:-.025em; }
+  h1 { font-size:clamp(26px,3vw,38px); letter-spacing:-.04em; margin:6px 0 10px; }
+  h2 { font-size:22px; }
+  h3 { font-size:17px; }
+  p { max-width:78ch; color:var(--muted); margin:8px 0; }
+  strong { color:var(--text); }
+  a { color:var(--accent); text-underline-offset:3px; }
+  button,select { color:var(--text); background:var(--surface); border:1px solid var(--border-strong); border-radius:7px; padding:7px 11px; font:600 13px/1.45 var(--sans); cursor:pointer; touch-action:manipulation; max-width:100%; }
+  button:hover:not(:disabled), select:hover { border-color:var(--accent); background:var(--accent-bg); }
+  button[aria-pressed=true], button.primary { border-color:var(--accent); background:var(--accent-bg); color:var(--accent-ink); }
+  button:disabled { opacity:.45; cursor:default; }
+  :focus-visible { outline:3px solid var(--read); outline-offset:3px; }
+  code,pre { font-family:var(--mono); font-size:.91em; }
+  pre { white-space:pre-wrap; overflow-wrap:anywhere; padding:13px 16px; color:#e2e8f0; background:var(--code-bg); font-size:13px; line-height:1.65; border-radius:8px; margin:10px 0; }
+  label,small,.fund-caption { font-size:13px; color:var(--muted); }
+  .eyebrow { font:700 11px/1.4 var(--mono); text-transform:uppercase; letter-spacing:.08em; color:var(--accent); }
+  .top { border-bottom:1px solid var(--border); background:var(--surface); }
+  .bar,.layout { max-width:1340px; margin:auto; padding:0 clamp(14px,3vw,44px); }
+  .bar,.fund-controls,.tx-controls,.row,.actions,footer { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .bar,.row,footer { justify-content:space-between; }
+  .bar { min-height:68px; padding-block:10px; }
+  .wordmark { display:flex; align-items:center; gap:12px; font-size:19px; font-weight:750; letter-spacing:-.03em; }
+  .mark { width:25px; height:23px; border-block:6px solid var(--accent); transform:skew(-16deg); display:grid; align-items:center; }
+  .mark::before { content:""; background:var(--accent); height:5px; }
+  .layout { display:grid; grid-template-columns:216px minmax(0,1fr); gap:clamp(20px,4vw,56px); padding-block:28px 52px; }
+  aside { align-self:start; position:sticky; top:16px; max-height:calc(100dvh - 112px); overflow:auto; padding-right:5px; }
+  aside nav { display:grid; gap:1px; margin-bottom:16px; }
+  aside nav .eyebrow { padding:16px 8px 5px; }
+  aside a { padding:5px 8px; border-radius:7px; font-size:14px; text-decoration:none; color:var(--muted); display:flex; gap:10px; align-items:baseline; }
+  aside a:hover { background:var(--surface-alt); color:var(--text); }
+  aside a[aria-current] { background:var(--accent-active); font-weight:700; color:var(--accent-ink); }
+  aside a span { font:12px var(--mono); }
+  aside p { font-size:13px; border-top:1px solid var(--border); padding-top:15px; }
+  main { min-width:0; overflow-wrap:anywhere; }
+  .compact { display:none; }
+  .fund-lab { padding:clamp(12px,1.6vw,20px); margin:14px 0; border:1px solid var(--border); border-radius:13px; background:var(--surface); min-width:0; }
+  .fund-lab p { font-size:14px; }
+  .fund-controls { margin:12px 0; }
+  .fund-lab > .fund-controls:last-child, #fundModes { margin:0; }
+  #fundIntro, #fundSetup { max-width:80ch; }
+  .lesson-diagram { display:block; margin:14px 0; cursor:zoom-in; }
+  .lesson-diagram img { display:block; width:100%; height:auto; border:1px solid var(--border); border-radius:10px; }
+  #jump { font-size:13px; color:var(--accent); padding:0; border:none; background:none; text-decoration:underline; text-underline-offset:3px; }
+  #jump:hover { color:var(--accent-ink); }
+  #search { width:100%; margin-top:12px; padding:9px; color:var(--text); border:1px solid var(--border-strong); background:var(--bg); border-radius:7px; font:inherit; }
+  #matches a { display:block; border-bottom:1px solid var(--border); padding:9px 0; }
+  #matches small { display:block; }
+  .fund-result { background:var(--accent-bg); border:1px solid var(--accent-border); border-radius:7px; padding:11px 14px; font-size:14px; line-height:1.55; margin:12px 0; }
+  .fund-result.wait { background:var(--write-bg); border-color:var(--write); }
+  .step-strip { display:flex; gap:4px; margin:12px 0; }
+  .step-strip button { flex:1; min-width:0; padding:6px; border:1px solid var(--border); font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
+  .step-strip button[aria-current] { border-color:var(--accent); color:var(--accent-ink); background:var(--accent-bg); }
+  .step-strip button.past { border-color:var(--accent-border); }
+  .demo-table { border-spacing:0; table-layout:fixed; width:100%; font-size:13px; line-height:1.4; text-align:left; }
+  .demo-table :is(th,td) { padding:8px; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+  .demo-table thead th { background:var(--surface-alt); }
+  #whySummary th:first-child { width:31%; }
+  .demo-table caption { padding:0 0 6px; text-align:left; font:600 12px var(--mono); color:var(--muted); }
+  .demo-table tbody th, .demo-table td { font-variant-numeric:tabular-nums; }
+  .distribution { display:block; height:7px; margin-top:5px; border-radius:2px; background:var(--surface-alt); }
+  #fundFrame table + table { margin-top:15px; }
+  .distribution span { display:block; height:100%; border-radius:inherit; background:var(--accent); }
+  .distribution.hot span { background:var(--write); }
+  .plan-tree { margin-bottom:10px; font:13px/1.6 var(--mono); }
+  .plan-tree th:first-child { width:46%; }
+  .plan-tree td:first-child { white-space:pre-wrap; }
+  .plan-tree .changed-value { box-shadow:inset 3px 0 var(--accent); }
+  .tx-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:12px 0; }
+  .tx-pair section { border:1px solid var(--border); padding:12px; border-radius:8px; }
+  .tx-pair section.wait { background:var(--write-bg); border-color:var(--write-border); }
+  .tx-head { display:flex; flex-wrap:wrap; gap:6px; justify-content:space-between; align-items:center; }
+  .tx-head strong { font:600 12px var(--mono); color:var(--accent); }
+  .tx-controls { margin-top:10px; }
+  #txHistory { max-height:220px; overflow:auto; margin:8px 0; }
+  #txHistory .demo-table { table-layout:auto; }
+  .changed-value { background:var(--accent-bg); color:var(--accent-ink); font-weight:600; }
+  .snapshot-total { display:flex; align-items:baseline; flex-wrap:wrap; gap:6px 16px; margin-top:12px; }
+  .snapshot-total output { font:700 19px/1.5 var(--mono); }
+  .snapshot-total .mixed { color:var(--lock-ink); }
+  .timestamp-parts { display:grid; grid-template-columns:minmax(0,46fr) minmax(0,18fr); gap:4px; margin:10px 0; }
+  .timestamp-parts div { padding:10px 12px; background:var(--read-bg); color:var(--read-ink); border-radius:6px; }
+  .timestamp-parts div + div { background:var(--accent-bg); color:var(--accent-ink); }
+  .timestamp-parts code { display:block; font-weight:700; }
+  .timestamp-parts span { font-size:13px; }
+  .reading #clockExamples { margin-bottom:10px; font-variant-numeric:tabular-nums; }
+  #clockExamples tbody button { text-align:left; padding:5px 7px; }
+  #clockExamples td { font-family:var(--mono); }
+  @media(max-width:500px) {
+    #clockExamples :is(td,th) { padding:6px 3px; }
+    #clockExamples tbody button { padding:4px; }
+    .timestamp-parts { grid-template-columns:minmax(0,1.65fr) minmax(0,1fr); }
+    .timestamp-parts div { padding:8px; }
+  }
+  .query-path { display:grid; grid-template-columns:1fr 58px 1.35fr 90px 1fr; align-items:stretch; margin-top:15px; }
+  .component { border:1px solid var(--border-strong); border-radius:9px; padding:12px; background:var(--bg); display:grid; align-content:center; gap:2px; }
+  .component strong { font-size:15px; }
+  .component small { line-height:1.45; }
+  .component.coordinator { border:1px dashed var(--read-border); background:var(--read-bg); }
+  .component.active { background:var(--accent-bg); border:2px solid var(--accent); padding:11px; }
+  .connector { align-self:center; text-align:center; font:600 11px/1.4 var(--mono); color:var(--muted); }
+  .connector b { display:block; font:20px/1 var(--sans); }
+  .connector.meta { color:var(--read-ink); }
+  .data-link { text-align:center; color:var(--accent); font:600 12px/1.5 var(--mono); padding:6px 0; }
+  .storage { background:var(--bg); border:1px solid var(--border); border-radius:9px; padding:12px; }
+  .storage.active { border-color:var(--accent); }
+  .storage table { margin-top:8px; }
+  .storage tr:last-child :is(th,td) { border:none; }
+  .storage th:first-child { width:31%; }
+  .storage th small { font:11px var(--mono); display:block; margin-top:2px; }
+  .storage tr.routed { background:var(--accent-bg); }
+  .storage tr.routed th { color:var(--accent); }
+  .storage .leader { font-weight:700; color:var(--accent-ink); }
+  .storage .routed .leader { background:var(--accent-active); }
+  .storage .down { color:var(--lock-ink); background:var(--lock-bg); }
+  .storage td { color:var(--muted); }
+  .lab-caption { font-size:13px; color:var(--muted); margin-top:8px; }
+  .reading { margin:26px 0; }
+  .reading h2 { margin:28px 0 10px; scroll-margin-top:20px; }
+  .reading h3 { margin:18px 0 6px; }
+  .reading p { margin:8px 0 14px; }
+  .reading .demo-table { background:var(--surface); font-size:14px; margin:12px 0 20px; }
+  .reading .demo-table :is(th,td) { padding:10px; vertical-align:top; }
+  .reading .demo-table th:first-child { width:24%; }
+  .reading .demo-table tbody td { color:var(--muted); }
+  .reading a { font-weight:600; }
+  details { padding:12px 0; border-top:1px solid var(--border); }
+  summary { cursor:pointer; font-weight:650; }
+  summary:hover { color:var(--accent); }
+  footer { margin-top:22px; padding-top:16px; border-top:1px solid var(--border); }
+  #references { font-size:14px; }
+  #references a { margin-right:12px; }
+  .term { padding:0; border:none; color:inherit; background:none; font:inherit; text-decoration:underline dotted; text-underline-offset:3px; cursor:help; }
+  dialog { width:min(640px,94vw); border:1px solid var(--border-strong); border-radius:12px; padding:20px; max-height:85dvh; color:var(--text); background:var(--surface); }
+  dialog::backdrop { background:rgba(15,23,42,.48); }
+  dialog dt { font-weight:700; margin-top:14px; }
+  dialog dd { color:var(--muted); }
+  dialog .row { position:sticky; top:-20px; padding:8px 0; background:var(--surface); border-bottom:1px solid var(--border); }
+  @media(max-width:940px) {
+    .layout { display:block; padding-block:16px; }
+    aside { display:none; }
+    .compact { display:inline-flex; align-items:center; gap:6px; max-width:100%; }
+    .compact select { min-width:0; }
+  }
+  @media(max-width:650px) {
+    .tx-pair { grid-template-columns:minmax(0,1fr); }
+    .bar { gap:10px; }
+    .actions { gap:6px; }
+    .actions :is(button,select) { padding:6px 8px; }
+    .query-path { grid-template-columns:minmax(0,1.2fr) 64px minmax(0,1fr); margin-top:10px; }
+    #client { grid-column:1/-1; display:flex; align-items:center; gap:10px; justify-content:center; }
+    .connector:not(.meta) { grid-column:1/-1; text-align:left; padding-left:12%; }
+    .connector:not(.meta) b { display:inline-block; margin-left:5px; transform:rotate(90deg); }
+    .data-link { text-align:left; padding-left:6px; }
+    .component { padding:8px; }
+    .component.active { padding:7px; }
+    .storage { padding:8px; }
+    .storage .demo-table :is(th,td) { padding:6px 3px; }
+    .demo-table, .reading .demo-table { font-size:12px; }
+    .reading .demo-table :is(th,td) { padding:7px 5px; }
+    .step-strip { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+    #fundLab:has(#cluster:not([hidden])) .step-strip { grid-template-columns:repeat(4,minmax(0,1fr)); }
+    .step-strip button { padding:4px; }
+    .plan-tree :is(th,td) { padding:6px 3px; }
+    .plan-tree th:first-child { width:37%; }
+    .plan-tree td:first-child { white-space:normal; }
+    .fund-controls { gap:6px; }
+    button,select { font-size:12px; padding:7px 9px; }
+    .tx-controls button { padding:6px; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <div class="wordmark"><span class="mark" aria-hidden="true"></span>TiDB fundamentals <span class="eyebrow">8.5</span></div>
+    <div class="actions">
+      <button id="find">Find</button>
+      <button id="sample">Sample data</button>
+      <button id="terms">Glossary</button>
+      <label>Theme <select id="themeSelect"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    </div>
+  </div>
+</header>
+<dialog id="help" aria-labelledby="helpTitle">
+  <div class="row"><h2 id="helpTitle"></h2><button id="closeHelp">Close</button></div>
+  <div id="helpContent"></div>
+</dialog>
+<div class="layout">
+<aside>
+  <nav id="topics" aria-label="Topics"></nav>
+  <p>Each example starts fresh. The guide runs locally and never connects to a database. Only links to the official documentation need a network.</p>
+  <p>Select a dotted term for a definition. Use Find to jump to an explanation. Copy the URL to share a step with someone who has the guide.</p>
+</aside>
+<main>
+  <div id="invalid" class="fund-result wait" role="alert" hidden>This link contains an unknown lesson or invalid recording. <a href="#lesson=why">Start over</a></div>
+  <div class="row">
+    <div id="fundNumber" class="eyebrow"></div>
+    <label class="compact">Topic <select id="fundPicker"></select></label>
+  </div>
+  <h1 id="fundQuestion" tabindex="-1"></h1>
+  <p id="fundIntro"></p>
+  <p id="fundSetup"></p>
+  <button id="jump">Jump to the detailed explanation ↓</button>
+  <a class="lesson-diagram" id="accountLookup" href="images/tidb-02a-account-lookup.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab" hidden>
+    <img src="images/tidb-02a-account-lookup.jpeg" width="2720" height="1530" loading="lazy"
+         alt="When TiDB needs a fresh map, PD directs it to Region A. TiDB reads account 42 from TiKV and returns the $100 balance to the bank." />
+  </a>
+  <section class="fund-lab" id="whySummary" aria-label="When to distribute a workload" hidden>
+    <table class="demo-table">
+      <thead><tr><th>What has changed?</th><th>Would more servers help?</th></tr></thead>
+      <tbody>
+        <tr><th>The table is too big for one server.</th><td>Yes. TiDB can split the table into pieces so that no single server has to store every account.</td></tr>
+        <tr><th>Many customers update different accounts at once.</th><td>Yes, if the accounts are spread across servers. Several servers can then process unrelated changes at the same time.</td></tr>
+        <tr><th>Every payment changes the same account.</th><td>Extra servers cannot split that work. Two withdrawals from one balance still have to happen in some order.</td></tr>
+        <tr><th>Customers mostly check balances.</th><td>A copy of the database (a replica) can handle some reads. That may be enough if those reads can tolerate a delay before recent changes appear.</td></tr>
+      </tbody>
+    </table>
+    <p>Suppose three payments arrive at once. The numbers on the slips identify the accounts to update. What changes if all three payments go to account 42?</p>
+    <a class="lesson-diagram" href="images/tidb-01a-parallel-writes.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+      <img src="images/tidb-01a-parallel-writes.jpeg" width="2720" height="1530" loading="lazy"
+           alt="Three servers can update accounts 42, 87 and 125 in parallel. Three payments to account 42 queue at one server while the other two sit idle." />
+    </a>
+    <p>The bank may process more payments per second (<strong>throughput</strong>) even if a single payment takes longer (<strong>latency</strong>). The servers need time to agree on the result.</p>
+  </section>
+  <section class="fund-lab" id="fundLab" aria-labelledby="labTitle">
+    <div class="row">
+      <h2 id="labTitle"></h2>
+      <div class="fund-controls" id="fundModes" role="group" aria-label="Compare examples"></div>
+    </div>
+    <p id="labCaption"></p>
+    <pre id="exampleSql"></pre>
+    <div class="step-strip" id="fundRoute" role="group" aria-label="Example steps"></div>
+    <div id="cluster" hidden>
+      <p>Each row in the diagram represents one Region. Each TiKV server (a <strong>store</strong>) holds a copy. One copy, the <strong>leader</strong>, handles requests in this example. The other copies, called followers, keep up with its changes.</p>
+      <div class="query-path">
+        <div class="component" id="client"><strong>Bank application</strong><small id="clientText"></small></div>
+        <div class="connector">SQL<b aria-hidden="true">↔</b></div>
+        <div class="component" id="planner"><strong>TiDB server</strong><small id="planText"></small></div>
+        <div class="connector meta">Map<b aria-hidden="true">↔</b></div>
+        <div class="component coordinator" id="pd"><strong>PD</strong><small>Region locations</small></div>
+      </div>
+      <div class="data-link" id="dataLink"></div>
+      <div class="storage">
+        <div class="row">
+          <strong>TiKV · copies of each Region</strong>
+          <label>Availability <select id="outage"><option value="0">All online</option><option value="1">Store 1 offline</option><option value="2">Stores 1 + 2 offline</option></select></label>
+        </div>
+        <table class="demo-table" aria-label="Region replicas across three storage nodes">
+          <thead><tr><th>Region</th><th>Store 1</th><th>Store 2</th><th>Store 3</th></tr></thead>
+          <tbody id="replicas"></tbody>
+        </table>
+      </div>
+      <div id="clusterStatus" class="lab-caption" role="status"></div>
+    </div>
+    <div id="fundFrame" aria-live="polite"></div>
+    <div class="fund-controls">
+      <button id="fundBack">Previous</button>
+      <button class="primary" id="fundAdvance">Next</button>
+      <button id="fundReset">Reset</button>
+      <span class="fund-caption" id="fundCounter"></span>
+    </div>
+  </section>
+  <section class="fund-lab" id="txLab" aria-label="Transaction playground" hidden>
+    <div class="tx-head"><h2>Transaction playground</h2>
+      <label id="isolationControl">Isolation
+        <select id="txIsolation"><option value="rr">REPEATABLE READ</option><option value="rc">READ COMMITTED</option></select>
+      </label>
+      <label id="modeControl" hidden>Transaction mode
+        <select id="txMode"><option value="pessimistic">Pessimistic</option><option value="optimistic">Optimistic</option></select>
+      </label>
+    </div>
+    <p id="txGuide"></p>
+    <div class="fund-controls">
+      <button class="btn" id="txExample">Load example</button>
+      <button class="btn" id="txRestart">Replay from start</button>
+      <button class="btn" id="txPrev">Previous</button>
+      <button class="btn" id="txNext">Next</button>
+      <button class="btn" id="txReset">Reset</button>
+      <span class="fund-caption" id="txPosition"></span>
+    </div>
+    <div class="tx-pair" id="txPair"></div>
+    <div class="fund-result" id="txMessage" role="status" tabindex="-1"></div>
+    <div id="txPrediction" class="fund-controls" hidden></div>
+    <div class="tx-head"><h3>Balances for account 42</h3><span id="txLock" class="fund-caption"></span></div>
+    <table class="demo-table">
+      <thead><tr><th>Version</th><th>Balance</th><th>Status</th><th>Who can read it now?</th></tr></thead>
+      <tbody id="txRows"></tbody>
+    </table>
+    <p class="fund-caption">The last column shows what an ordinary Read would return in each active session. Sessions that are waiting cannot read yet. <span id="txScope"></span> The example omits timeouts and retries.</p>
+    <details id="txLogPanel"><summary id="txCompare"></summary>
+      <div id="txHistory"></div>
+    </details>
+  </section>
+  <section class="reading" id="reading">
+    <article id="why">
+      <h2>What has to stay true when the table splits?</h2>
+      <p>Suppose account 42 holds $100 and account 125 holds $40. A customer transfers $20 from 42 to 125. The bank must subtract $20 from the first balance and add $20 to the second. If it saves only the first change, $20 goes missing.</p>
+      <p>The bank groups the two changes into one <strong>transaction</strong>. Either both take effect or neither does. That guarantee is called <strong>atomicity</strong>. The total stays $140: first $100 + $40, then $80 + $60 if the transfer succeeds.</p>
+      <p>Splitting a table across servers is called <strong>sharding</strong>. If the bank manages the split itself, its application has to find both servers and coordinate the transfer. With TiDB, the application still sends SQL to one database. TiDB finds the rows and coordinates the transaction.</p>
+      <p>If one MySQL primary and its replicas already meet the bank’s needs, the simpler setup may be a better fit. The reason to distribute the table is a limit the bank has measured, such as writes piling up at peak hours across many different accounts.</p>
+      <h2>What if the transfer finishes while a report is running?</h2>
+      <p>The bank starts a transaction to prepare a report when account 42 holds $100. The $20 transfer finishes before the report first reads that account. By default, TiDB returns <strong>$100</strong>, the balance when the report’s transaction began, not the new $80.</p>
+      <a class="lesson-diagram" href="images/tidb-01c-report-snapshot.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-01c-report-snapshot.jpeg" width="2720" height="1530" loading="lazy"
+             alt="At 9:00 the report starts a transaction. By 9:01 the transfer has lowered the balance to $80. At 9:02 the report reads the account for the first time and sees the original $100." />
+      </a>
+      <p>The bank can spread independent payments across servers and still treat each transfer as one transaction. Its application can keep asking for balances by account ID. But with the table split across servers, <a href="#lesson=architecture">how does TiDB find account 42?</a></p>
+    </article>
+    <article id="architecture" hidden>
+      <h2>Who finds the row and who reads it?</h2>
+      <p>The bank’s application is the SQL client. It sends <code>SELECT balance FROM accounts WHERE id = 42</code> to a TiDB server. The server works out how to answer the query (the <strong>plan</strong>) and where to send each request (the <strong>route</strong>).</p>
+      <p>The server keeps a local copy of the Region map. If the map is missing or out of date, it asks Placement Driver (PD) for directions. It then asks TiKV for the balance. Account data never has to pass through PD.</p>
+      <table class="demo-table">
+        <thead><tr><th>Component</th><th>What it owns</th><th>What that means for a query</th></tr></thead>
+        <tbody>
+          <tr><th>TiDB server</th><td>The client connection, query plan and transaction.</td><td>Any TiDB server can access the table. Losing the one handling this connection can interrupt a transaction.</td></tr>
+          <tr><th>Placement Driver (PD)</th><td>The map of Regions and the placement of their copies.</td><td>The server can locate a Region even after it moves.</td></tr>
+          <tr><th>TiKV</th><td>The records and index entries in each Region.</td><td>Stores can read different ranges at the same time and send back a subtotal for each.</td></tr>
+        </tbody>
+      </table>
+      <h2>Why a single table can involve several machines</h2>
+      <p>Each account has a unique ID, its <strong>primary key</strong>. This table stores rows in ID order, so the ID is also the part of the storage key that identifies the row (the <strong>handle</strong>). This is what <code>PRIMARY KEY CLUSTERED</code> means in <strong>Sample data</strong>.</p>
+      <p>A search by city needs a different ordering. A <strong>secondary index</strong> is a separate sorted list. Here it pairs each city with its account IDs. These simplified keys show the two orderings for the Lima accounts:</p>
+      <pre>record / accounts / 42           → {city: Lima, balance: 100}
+record / accounts / 125          → {city: Lima, balance: 40}
+index  / accounts / city / Lima / 42
+index  / accounts / city / Lima / 125</pre>
+      <p>In the diagram, Region A holds records with IDs below 100, Region B holds the rest, and Region C holds the city index. These boundaries are illustrative. TiKV can split, merge and move ranges independently of table boundaries. A real three-row table need not span three Regions.</p>
+      <p>The <strong>Point read</strong> goes straight to A. The <strong>City index</strong> query first finds IDs 42 and 125 in C. Once TiDB knows both IDs, it can ask A and B for the balances in parallel.</p>
+      <a class="lesson-diagram" href="images/tidb-02b-city-index-lookup.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-02b-city-index-lookup.jpeg" width="2720" height="1530" loading="lazy"
+             alt="Region C lists accounts 42 and 125 for Lima. TiDB then gets $100 for account 42 from Region A and $40 for account 125 from Region B." />
+      </a>
+      <p>If the bank wanted just the IDs, the index would already contain the answer. An index that can answer a query by itself is a <strong>covering index</strong> for that query.</p>
+      <h2>What fails when a store disappears?</h2>
+      <p>To keep copies consistent, each Region uses a protocol called <strong>Raft</strong>. The copies elect a leader. It proposes changes in order, and a majority of voting copies must agree before a change is final. That majority is the <strong>quorum</strong>. Here it takes two votes out of three, counted separately for each Region.</p>
+      <p>Region A has the same three voting copies in all three cases below. When a store goes offline, it loses the ability to vote, but the number of votes needed stays the same.</p>
+      <a class="lesson-diagram" href="images/tidb-02c-raft-quorum.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-02c-raft-quorum.jpeg" width="2720" height="1530" loading="lazy"
+             alt="Region A can accept writes with all three stores online or with two after electing a new leader. One remaining store cannot supply the two votes required." />
+      </a>
+      <p>When Store 1 goes offline, the two remaining copies can elect a new leader for Region A. TiDB can refresh its map and ask the new leader for account 42. If Store 2 also goes offline, the last copy still has the data but cannot elect a leader on its own.</p>
+      <p>Different stores can lead different Regions. <a href="#lesson=hotspots">What if every new account goes to the same Region?</a></p>
+    </article>
+    <article id="hotspots" hidden>
+      <h2>Why does the ID matter if every row is new?</h2>
+      <p>Picture just the first four accounts. With <strong>Consecutive IDs</strong>, the bank assigns 3001, 3002, 3003 and 3004. All four go to the last Region. Even the thousandth ID, 4000, still belongs there. The other three leaders get no new rows.</p>
+      <p>With <strong>Spread IDs</strong>, the bank assigns 1, 1001, 2001 and 3001. Now each leader gets one row. The next four IDs are 2, 1002, 2002 and 3002. After 1,000 rows, each Region has received 250. The amount of data is the same. What changed is how many leaders can share the work.</p>
+      <p>The example holds the ranges fixed. TiKV can split a busy Region and PD can move a leader to another store. But if every new ID is greater than the last, writes keep going to whichever Region holds the largest IDs, even after a split.</p>
+      <h2>How can an index bring the hotspot back?</h2>
+      <p>Suppose the bank also needs a list of recently opened accounts. It adds an index sorted by opening time, with ID to break ties: <code>(created_at, id)</code>. Each new account now adds two entries, one in the table and one in the index. The two lists have their own Region boundaries.</p>
+      <p>In <strong>Spread IDs + time index</strong>, the account IDs still spread evenly. But all the accounts opened in the same short period, so all 1,000 index entries go to the newest time range. Changing the ID cannot move an entry out of that range because the index sorts by time first.</p>
+      <h2>Which writes are piling up?</h2>
+      <p>At the end of the import, the busiest ID range gets only 250 rows, but the busiest time range gets 1,000 index entries. To understand a hotspot, ask where each new entry goes, including the entries outside the table itself.</p>
+      <p>Spreading writes helps when the operations are independent. A transfer is different: <a href="#lesson=transactions">the bank must save two changes together</a>, even when they go to different stores.</p>
+    </article>
+    <article id="time" hidden>
+      <h2>Where did the extra 20 come from?</h2>
+      <p>Account 42 is in Region A and account 125 is in Region B. A transfer moves 20 from 42 to 125. Both changes commit together at timestamp 20. Before the commit, the balances are 100 and 40. After it, they are 80 and 60. Either pair totals 140.</p>
+      <p>Two separate reads can still combine the old 100 with the new 60. Neither value is uncommitted. The mistake is adding values from two different snapshots. A single ordinary <code>SELECT SUM(…)</code> uses one snapshot for both Regions. It can finish after the transfer and still correctly return the earlier total.</p>
+      <h2>Which timestamp answers which question?</h2>
+      <table class="demo-table">
+        <thead><tr><th>Timestamp</th><th>Question</th><th>In the example</th></tr></thead>
+        <tbody>
+          <tr><th><code>start_ts</code></th><td>When did this transaction start?</td><td>The transfer begins at 14. Its new values are still private.</td></tr>
+          <tr><th><code>read_ts</code></th><td>Which committed versions can this read see?</td><td>The sum reads at 18. Both Regions must use the newest version of each key committed by 18.</td></tr>
+          <tr><th><code>commit_ts</code></th><td>When did the transaction’s writes become visible to new snapshots?</td><td>Both changes have commit timestamp 20. A read at 25 includes both.</td></tr>
+        </tbody>
+      </table>
+      <p>The timestamps describe different events, but they need not be different numbers. For instance, a transaction can read from the moment it began. Its start timestamp then serves as its read timestamp too.</p>
+      <h2>Why not use each machine’s clock?</h2>
+      <p>Suppose one clock runs a little fast and another a little slow. One server could place the read before the transfer and the other could place it after. A shared cutoff only works if the servers agree on the order of events.</p>
+      <p>Placement Driver (PD) supplies ordered timestamps through a service called the <strong>timestamp oracle</strong> (TSO). TiDB gives both Regions the same number, 18. Even if the second request arrives at 25, the question is still “What was the balance at 18?”</p>
+      <details id="clockDetails"><summary>Optional: How does TiDB encode and display a timestamp?</summary>
+      <p>Consider two independent transactions, A and B. A’s client clock is 6 milliseconds fast and B’s is 4 milliseconds slow. By those clocks, B appears to finish at +9 ms, before A even starts at +16 ms. In reality A started first.</p>
+      <p>Each timestamp has two parts: a physical time in milliseconds and a logical counter that orders events within the same millisecond. Servers can request timestamps in batches, so the numbers need not be consecutive.</p>
+      <section class="fund-lab" aria-labelledby="clockTitle">
+        <h3 id="clockTitle">Two starts in the same millisecond</h3>
+        <p>PD gives both starts the same physical time, +10 ms. The counters 4 and 5 put A first. Times are relative to midnight UTC on January 1, 2026. Selecting an event shows how TiDB packs both parts into one number.</p>
+        <table class="demo-table" id="clockExamples">
+          <thead><tr><th>Event</th><th>Client clock</th><th>PD physical</th><th>Logical</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div id="allocation" aria-live="polite">
+          <div class="timestamp-parts">
+            <div><span>Physical · high 46 bits</span><code id="physical"></code></div>
+            <div><span>Logical · low 18 bits</span><code id="logical"></code></div>
+          </div>
+          <pre id="packedTime"></pre>
+          <p id="allocationNote"></p>
+        </div>
+      </section>
+      <p>The full number uses the milliseconds since the Unix epoch, not just the offset from midnight. Keeping only the physical time would lose the order of the two starts. The commits tell a different story: B commits at +13 ms and A at +18 ms. A snapshot between those commits can see B’s changes but not A’s.</p>
+      <h3>Inspect a live transaction’s start timestamp</h3>
+      <pre>BEGIN;
+SET @ts = @@tidb_current_ts;
+ROLLBACK;
+SELECT @ts, TIDB_PARSE_TSO(@ts), TIDB_PARSE_TSO_LOGICAL(@ts);</pre>
+      <p><code>@@tidb_current_ts</code> identifies the current transaction’s start timestamp, not its eventual commit timestamp. The parsed date uses the session time zone. Treat the packed value as a 64-bit integer, not a duration or a floating-point number.</p>
+      </details>
+      <p>Region B already has the new balance of 60. <a href="#lesson=mvcc">How can it still return the old balance of 40?</a></p>
+    </article>
+    <article id="transactions" hidden>
+      <h2>Which changes belong in one transaction?</h2>
+      <p>The bank must never save a debit (subtracting 20) without the matching credit (adding 20). That is why <code>BEGIN</code> comes before the first update and <code>COMMIT</code> comes after both. The writer can see its own unfinished changes. Other connections cannot.</p>
+      <p>There is one more check. What if account 42 has less than 20, or account 125 no longer exists? SQL can report success even when an update changed no rows. The bank must check the number of rows changed after <em>each</em> update.</p>
+      <pre>BEGIN;
+UPDATE accounts SET balance = balance - 20
+WHERE id = 42 AND balance &gt;= 20;
+-- Continue only if exactly one row changed.
+UPDATE accounts SET balance = balance + 20 WHERE id = 125;
+-- Check the credit changed one row too. Otherwise ROLLBACK.
+COMMIT;</pre>
+      <p>If either count is not one, the application must issue <code>ROLLBACK</code> and stop. The comments show where the application makes that decision. SQL does not enforce it just because the updates are in a transaction.</p>
+      <h2>What changes outside an explicit transaction?</h2>
+      <p>With autocommit enabled and no <code>BEGIN</code>, each statement is its own transaction. The first update saves 80 while the other account still holds 40. A reader can now see 120. A later <code>ROLLBACK</code> cannot undo the first update.</p>
+      <h2>Does a failed credit undo a successful debit?</h2>
+      <p>In <strong>Statement failure</strong>, the credit refers to a misspelled column. Only that statement fails. The transaction remains open with the debit pending. An unconditional <code>COMMIT</code> would make the total 120. Some errors end the transaction automatically, but this one does not. On an error, roll back any open transaction before trying again.</p>
+      <p>One transaction lets the bank save both changes or discard both. A single query sees the pair before the transfer or after it. <a href="#lesson=time">What if a customer reads the balances in two separate queries?</a></p>
+    </article>
+    <article id="mvcc" hidden>
+      <h2>Why do snapshots 12 and 18 both return 100?</h2>
+      <p>The first writer commits 100 at timestamp 10. The next writer starts at 14 and commits 200 at 20. A read at 12 is before that update starts. A read at 18 is after it starts but before it commits. In both cases, 100 is the latest committed value the reader can see.</p>
+      <p>At 25, the third writer has started, but its 300 will not commit until 30. The reader gets 200. This rule describes another transaction’s changes. A writer also sees its own unfinished changes.</p>
+      <p>A delete works the same way. TiKV adds a version that marks the row as deleted. A snapshot from before the delete can still find the earlier row.</p>
+      <details><summary>Does TiKV keep every version forever?</summary>
+        <p>No. TiKV periodically removes versions that readers no longer need. Suppose 25 is the oldest snapshot it still has to support. TiKV must keep the version committed at 20 to answer that read, but it can remove the one committed at 10.</p>
+      </details>
+      <p>The read timestamp picks a version. <a href="#lesson=isolation">What picks the timestamp for a second read in the same transaction?</a></p>
+    </article>
+    <article id="isolation" hidden>
+      <h2>Which snapshot does B use for the second read?</h2>
+      <p>B begins with a balance of 100. A commits 200 between B’s two reads. Neither isolation level lets B see A’s unfinished update. The difference appears after A commits, while B’s transaction is still open.</p>
+      <p>B sets its isolation level before starting. Both runs use <code>BEGIN PESSIMISTIC</code> because TiDB 8.5 requires that transaction mode for READ COMMITTED. To compare the two runs, restore the initial balance of 100 and change only the isolation level.</p>
+      <pre>-- Session B
+SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
+BEGIN PESSIMISTIC;
+SELECT balance FROM accounts WHERE id = 42;  -- 100
+-- Session A
+BEGIN PESSIMISTIC;
+UPDATE accounts SET balance = 200 WHERE id = 42;
+COMMIT;
+-- Session B
+SELECT balance FROM accounts WHERE id = 42;  -- 100 or 200?
+ROLLBACK;</pre>
+      <table class="demo-table">
+        <thead><tr><th>Read in B</th><th>REPEATABLE READ</th><th>READ COMMITTED</th></tr></thead>
+        <tbody>
+          <tr><th>Before A commits</th><td>100, the initial balance.</td><td>100, the last committed balance.</td></tr>
+          <tr><th>After A commits</th><td>100. Same transaction snapshot.</td><td>200. New statement snapshot.</td></tr>
+          <tr><th>What if B writes its own value?</th><td>B sees its own change, even though it keeps the original snapshot for other rows.</td><td>B sees its own change as well as changes others have committed before the next statement.</td></tr>
+        </tbody>
+      </table>
+      <p>Under REPEATABLE READ, the important moment is B’s <code>BEGIN</code>. Under READ COMMITTED, it is the start of each <code>SELECT</code>. That is why changing just the isolation level changes the second answer.</p>
+      <p>So far A changed the balance while B read it. <a href="#lesson=modes">What if both sessions try to change it?</a></p>
+    </article>
+    <article id="skew" hidden>
+      <h2>Why did neither writer have to wait?</h2>
+      <p>Each session reads 140 and expects to leave 110. A locks account 42 when it subtracts 30. B subtracts 30 from account 125, so it never needs A’s lock. Neither update locks all the rows that the earlier <code>SELECT SUM</code> read.</p>
+      <p>Now imagine running the withdrawals one at a time. Whoever goes second sees 110 and refuses to leave only 80. The guarantee that the result must match some one-at-a-time order is called <strong>serializability</strong>. TiDB’s REPEATABLE READ gives each transaction a consistent snapshot but does not give that stronger guarantee.</p>
+      <h2>Why lock both rows for one withdrawal?</h2>
+      <p>The decision depends on both balances. Every writer must lock both rows before checking the total, always in the same order. The bank uses the current values returned by the locking reads, not a later ordinary SELECT that might still use an older snapshot.</p>
+      <pre>BEGIN PESSIMISTIC;
+SELECT balance FROM accounts WHERE id = 42 FOR UPDATE;
+SELECT balance FROM accounts WHERE id = 125 FOR UPDATE;
+-- If either row is absent or their sum minus 30 is below 100:
+-- ROLLBACK and stop. Otherwise, for A:
+UPDATE accounts SET balance = balance - 30 WHERE id = 42;
+-- Check that exactly one row changed before committing.
+COMMIT;</pre>
+      <p>When B acquires the locks after A commits, B reads 70 and 40. It rolls back without debiting 125. Both rows already existed, so the bank could lock them. <a href="#lesson=gaps">What if the rule concerns rows that do not exist yet?</a></p>
+    </article>
+    <article id="modes" hidden>
+      <h2>When do two writers discover a conflict?</h2>
+      <p>Both sessions start at 100. A proposes 200, B proposes 300, then A tries to commit first. These are replacements, not deposits. B is asking to set the balance to 300 regardless of what A wrote.</p>
+      <table class="demo-table">
+        <thead><tr><th>Step</th><th>BEGIN PESSIMISTIC</th><th>BEGIN OPTIMISTIC</th></tr></thead>
+        <tbody>
+          <tr><th>A updates</th><td>Locks account 42 and proposes 200.</td><td>Keeps 200 as a private change without locking the row.</td></tr>
+          <tr><th>B updates</th><td>Waits for A’s lock.</td><td>Keeps 300 privately. Both sessions can read their own proposed values.</td></tr>
+          <tr><th>A commits</th><td>The balance becomes 200. B gets the lock and can now propose 300.</td><td>The balance becomes 200. The row has changed since B began.</td></tr>
+          <tr><th>B tries to commit</th><td>B replaces 200 with 300. Waiting did not prevent B from overwriting A.</td><td>TiDB detects the competing write and rejects B’s transaction. The balance stays 200.</td></tr>
+        </tbody>
+      </table>
+      <h2>What did waiting change?</h2>
+      <p>In pessimistic mode, B had to wait at <code>UPDATE</code>. In optimistic mode, B could keep working, but a successful <code>UPDATE</code> did not guarantee a successful <code>COMMIT</code>. The conflict came to light at different points in the same sequence of statements.</p>
+      <p>Waiting alone did not stop B from replacing A’s balance. If B needs to check the balance before deciding to change it, <a href="#lesson=locks">how can B protect the value it reads?</a></p>
+    </article>
+    <article id="locks" hidden>
+      <h2>Why might B read 200 and then 100?</h2>
+      <p>B starts when account 42 holds 100. A locks the row and proposes 200. A plain read in B can still return 100, but B’s locking read has to wait for A’s decision. If A commits, B locks and reads 200. If A rolls back, B locks and reads 100.</p>
+      <pre>-- Session B, while A owns the row
+SELECT balance FROM accounts WHERE id = 42 FOR UPDATE;
+-- After A commits, B has the lock. Try an ordinary read:
+SELECT balance FROM accounts WHERE id = 42;
+ROLLBACK;</pre>
+      <p>The locking read tells B what the row holds <em>now</em>. It does not replace B’s starting snapshot. After A commits, the ordinary read still returns 100 under REPEATABLE READ. Under READ COMMITTED it takes a fresh snapshot and returns 200. Either level also shows B its own changes.</p>
+      <p>B should base its decision on the value it got from <code>SELECT FOR UPDATE</code>. It keeps the lock until it commits or rolls back. That is why the check and the update belong in the same explicit transaction.</p>
+      <p>Here B protected one row. <a href="#lesson=skew">What if the bank’s decision depends on the sum of two balances?</a></p>
+    </article>
+    <article id="gaps" hidden>
+      <h2>What did the empty search actually protect?</h2>
+      <p>IDs 42 and 87 exist, but the query excludes both endpoints. There is no row for A to lock between them. B’s proposed ID, 60, lies inside that interval. Both sessions use pessimistic transactions at REPEATABLE READ.</p>
+      <pre>-- A
+BEGIN;
+SELECT id FROM accounts WHERE id &gt; 42 AND id &lt; 87 FOR UPDATE;
+-- B
+BEGIN;
+INSERT INTO accounts VALUES (60, 'Kyoto', 25);</pre>
+      <p>A learned that the interval was empty at the time of the search. It did not reserve the interval. B can insert 60 while A’s transaction is still open.</p>
+      <h2>How can the bank reserve the whole interval?</h2>
+      <p>The primary key prevents two accounts from using ID 60. It cannot stop one session from choosing 60 and another from choosing 61. For the stricter rule, the bank creates a separate table, <code>allocation_ranges</code>, with one permanent row for each interval. Row 1 represents the gap between 42 and 87.</p>
+      <p>Every writer locks row 1 first. While holding that lock, it checks the accounts in the interval with a current locking read. Only if the interval is still empty does it insert its chosen ID in the same transaction. The next writer waits for row 1, then repeats the check and sees the first writer’s account if it committed.</p>
+      <p>The guard must already exist, and every writer must use it. The guard works because the bank has turned a decision about empty space into a decision about one row everyone can lock.</p>
+      <p>That answers who goes first. Now return to the transfer from account 42 to 125. <a href="#lesson=distributed">How do two Regions agree to save both changes?</a></p>
+    </article>
+    <article id="distributed" hidden>
+      <h2>How can the transfer be final while one key is still pending?</h2>
+      <p>The two Regions need a common place to look up the decision. TiDB chooses one of the keys being changed for that job. This is the transaction’s <strong>primary</strong>. It is a role for this transfer, not the SQL primary key that identifies every row in the table.</p>
+      <h3>1. Prepare both changes</h3>
+      <p>TiDB groups the changes by Region. Each Region checks for conflicts and, if it can accept the change, stores the proposed value and a lock. At this point 80 and 60 are pending. Neither balance is final.</p>
+      <p>In <strong>Optimistic conflict</strong>, another writer changed account 125 after the transfer began. Region B rejects the credit during prewrite. Even if Region A already prepared the debit, TiDB must roll it back. No other customer sees that 80. A <a href="#lesson=modes">pessimistic writer</a> would usually encounter the competing writer during the update instead.</p>
+      <h3>2. Record one decision</h3>
+      <p>If both prewrites succeed, TiDB obtains a <a href="#lesson=time&amp;section=2">commit timestamp</a> and commits the primary in Region A. That makes the transfer final for <em>both</em> accounts at that timestamp. Region B can finish recording the same decision later.</p>
+      <p>A reader that needs the new balance in B may still find a lock. It can check the primary, learn that the transfer committed and resolve the lock. It cannot simply return the old 40 alongside the new 80. A snapshot before the commit still sees 100 and 40.</p>
+      <p>In <strong>Reply lost</strong>, the primary committed before the connection failed. The database has one final decision, but the bank never received it. <a href="#lesson=recovery">Is it safe to send the transfer again?</a></p>
+    </article>
+    <article id="recovery" hidden>
+      <h2>Did the server reject the transfer or did the reply disappear?</h2>
+      <p>A confirmed write conflict means this attempt failed. A missing reply means the outcome is unknown. Even reading both balances again cannot settle the question: a later payment could have changed them. The bank needs a record that names this particular transfer.</p>
+      <pre>-- One-time setup, outside the transfer
+CREATE TABLE transfers (
+  transfer_id VARCHAR(64) PRIMARY KEY,
+  from_id BIGINT NOT NULL, to_id BIGINT NOT NULL, amount BIGINT NOT NULL
+);</pre>
+      <p>The primary key allows only one record for <code>tx-7</code>. By inserting it <em>before</em> either balance update, the bank makes a repeated request safe: it can try more than once but move the money only once. This makes the operation <strong>idempotent</strong>. The ID is its idempotency key.</p>
+      <p>The following is application pseudocode. Each statement must change exactly one row. If a statement fails or changes the wrong number of rows, the application rolls back the transaction. A lost commit reply requires a separate check.</p>
+      <pre>begin pessimistic transaction
+  require 1 row: INSERT INTO transfers VALUES ('tx-7', 42, 125, 20)
+  require 1 row: UPDATE accounts SET balance = balance - 20
+                 WHERE id = 42 AND balance &gt;= 20
+  require 1 row: UPDATE accounts SET balance = balance + 20
+                 WHERE id = 125
+commit</pre>
+      <p>The insert and the <a href="#lesson=transactions">debit and credit</a> must commit together. Keep the record for at least the entire retry window.</p>
+      <h2>How does a retry avoid a second debit?</h2>
+      <pre>-- New transaction or autocommit after reconnecting
+SELECT from_id, to_id, amount FROM transfers WHERE transfer_id = 'tx-7';</pre>
+      <p>If the row says 42, 125 and 20, this transfer succeeded. The bank can report success without changing either balance again. If the accounts or amount differ, someone reused the ID for a different request. The bank must reject it.</p>
+      <p>If there is no row, the first attempt might still be committing. A retry starts with the <strong>same</strong> insert for <code>tx-7</code>. If the original transaction wins, the duplicate ID stops the retry. The application rolls back that attempt and checks the record again in a fresh snapshot. It must never skip the insert and go straight to the debit.</p>
+      <h2>Which errors deserve another attempt?</h2>
+      <p>A <a href="#lesson=deadlocks">deadlock</a> (1213), lock wait timeout (1205) or optimistic write conflict (9007) can be temporary. Roll back any open transaction and start the whole decision again, including the balance check. Limit the number of attempts and increase the delay between them. A little randomness helps keep competing clients from retrying at exactly the same time.</p>
+      <p>Insufficient funds is a decision, not a temporary database error. A new attempt will not fix a misspelled column either. And a database rollback cannot undo a payment already sent to an external service.</p>
+    </article>
+    <article id="indexes" hidden>
+      <h2>Which index puts the answers next to each other?</h2>
+      <p>The sample table has two accounts in Lima: 42 holds 100 and 125 holds 40. Account 87 in Kyoto holds 60. Only 42 meets both conditions. The question is whether TiDB also has to examine 87 to find out.</p>
+      <pre>SELECT id, balance FROM accounts
+WHERE city = 'Lima' AND balance &gt;= 50;</pre>
+      <p>An index on several columns is called a <strong>composite index</strong>. With <code>(city, balance)</code>, all Lima entries are together, ordered by balance. TiDB can start at the first Lima balance of at least 50 and stop at the end of Lima. Only account 42 is in that range.</p>
+      <p>With <code>(balance, city)</code>, TiDB can skip the balance of 40. But the next entry is 60 in Kyoto. It must read that entry to rule it out before it reaches 100 in Lima. Both indexes are covering indexes for this query: TiDB has all the required values without fetching the account rows.</p>
+      <h2>What does the next write cost?</h2>
+      <p>The two indexes above are alternatives to the sample’s city-only index. If account 42 goes from 100 to 80, the city-only entry still says Lima, 42. Either composite index has to remove the entry for 100 and write one for 80. Every transfer would add that work for both accounts.</p>
+      <p>City first is useful for this query. If a report often asks for all balances above 50 regardless of city, balance first puts those entries together. The best order depends on what the bank asks most often and how much extra work it can afford on writes. The <a href="#lesson=plans">execution plan</a> shows which index TiDB chose.</p>
+    </article>
+    <article id="plans" hidden>
+      <h2>Why do three operators each report two rows?</h2>
+      <p>The indentation shows which steps supply data to another step. The top line produces the final result. In the <strong>Index lookup</strong> plan, the two indented lines below it describe two stages of the same lookup.</p>
+      <p><code>IndexRangeScan</code> finds the two IDs for Lima, 42 and 125. This builds the list of rows to fetch. <code>TableRowIDScan</code> uses that list to fetch two records. <code>IndexLookUp</code> returns the two balances. Adding all three row counts would count the same accounts repeatedly.</p>
+      <p>The <strong>Covering</strong> query asks for IDs instead. The index already has both, so the record fetch disappears. The <strong>Sum</strong> query shows another possibility: TiKV reads all three records, drops Kyoto and sends two subtotals. TiDB adds them and returns just one row. A small result does not imply a small scan.</p>
+      <h2>When should I distrust an estimate?</h2>
+      <pre>EXPLAIN SELECT balance FROM accounts WHERE city = 'Lima';
+EXPLAIN ANALYZE SELECT balance FROM accounts WHERE city = 'Lima';</pre>
+      <p><strong>EXPLAIN ANALYZE executes the statement.</strong> Use a safe SELECT. Running it on a write can change data. Plain EXPLAIN shows the selected plan without running the query.</p>
+      <p>TiDB’s optimizer is the part that chooses a plan. It uses statistics about the table to estimate how many rows each step will produce. In the example it expected one Lima account and found two. On a large table, a much bigger error could make thousands of separate lookups seem cheaper than one scan.</p>
+      <p>If <code>estRows</code> differs greatly from <code>actRows</code>, check how values are distributed and whether the statistics are current. <code>stats:pseudo</code> means TiDB used fallback estimates. Updating statistics with <code>ANALYZE TABLE</code> may help more than adding an index.</p>
+      <p>Neither column directly counts keys examined. On a real cluster, compare execution time, keys processed and storage tasks as well as rows returned. Even a good plan can spend time <a href="#lesson=platform">waiting for its share of the cluster</a>.</p>
+      <h2>Does one step in a plan mean one Region?</h2>
+      <p>No. A single scan can read several Regions. To compare a lookup by ID with a search by city, inspect the two plans and then look at how the table is split.</p>
+      <pre>EXPLAIN SELECT balance FROM accounts WHERE id = 42;
+EXPLAIN SELECT balance FROM accounts WHERE city = 'Lima';
+SHOW TABLE accounts REGIONS;</pre>
+      <p>On a three-row table TiDB may choose to read the whole table rather than look up IDs in the city index. <code>SHOW TABLE … REGIONS</code> lists the table’s ranges if you have permission to inspect them. It does not tell you which ranges a particular query read.</p>
+    </article>
+    <article id="platform" hidden>
+      <h2>How much work does the group need each second?</h2>
+      <p>One statement may read a single account. Another may scan a million balances. Both count as one query, but TiDB measures the resources each consumes in request units. There is no fixed price per query.</p>
+      <p>The bank runs 200 statements per second. At an average of 4 RU per statement, it needs 200 × 4 = 800 RU/s. At 2 RU per statement, the same number of queries needs only 400 RU/s.</p>
+      <h2>When does TiDB make a query wait?</h2>
+      <p>Think of the group’s budget as a bucket of tokens. Work spends tokens and TiDB adds 600 RU worth of tokens each second. At 800 RU/s, the group spends 200 RU/s more than it gets back. Any reserve eventually runs out.</p>
+      <p>In this example the group cannot borrow spare capacity. Once the bucket empties, TiDB makes requests wait for more tokens. That delay is called <strong>throttling</strong>. A small query can wait behind the reports even if the query itself is quick to run.</p>
+      <h2>Would a larger budget help?</h2>
+      <p>At 400 RU/s, demand fits within the same 600 RU/s budget. Raising the limit would not explain or fix a delay caused by a row lock. Before changing the budget, <a href="#lesson=troubleshooting">find out where the request spent its time</a>.</p>
+    </article>
+    <article id="troubleshooting" hidden>
+      <h2>What changed between a fast request and a slow one?</h2>
+      <p>Suppose yesterday’s balance update and today’s both changed one row. If today’s query examined a million keys instead of one, the plan is a good place to start. If both examined one key, the extra time may be a wait. A lock, a busy store and a resource limit leave different evidence.</p>
+      <p>TiDB Dashboard’s Slow Queries page and the slow query log let you find the request by time, resource group and SQL digest. A digest identifies statements with the same structure even when the account ID differs. Compare executions with similar inputs and check what else was slow at the same time.</p>
+      <table class="demo-table">
+        <thead><tr><th>Symptom</th><th>Where to look</th><th>What would explain it?</th></tr></thead>
+        <tbody>
+          <tr><th>Many keys, few results</th><td>Slow Queries and <a href="#lesson=plans">EXPLAIN ANALYZE</a> on a safe SELECT</td><td>A broad scan, bad estimate or extra record lookups.</td></tr>
+          <tr><th>Lock wait or timeout / 1205</th><td><code>DATA_LOCK_WAITS</code> and <code>CLUSTER_TIDB_TRX</code></td><td>One active transaction holds a key needed by another.</td></tr>
+          <tr><th>Deadlock / 1213</th><td><code>CLUSTER_DEADLOCKS</code></td><td>Two writers may be <a href="#lesson=deadlocks">waiting for each other</a>. Compare the order in which they took locks.</td></tr>
+          <tr><th>Write conflict / 9007</th><td>Commit error, transaction timestamps and conflicting key</td><td>An optimistic writer lost a race. Check retries and contention on the key.</td></tr>
+          <tr><th>One store busy</th><td>Dashboard → Key Visualizer and Region leader distribution</td><td>A <a href="#lesson=hotspots">record or index range</a> receives most of the new writes.</td></tr>
+          <tr><th>Group-wide queuing</th><td>Resource group settings, RU consumption and flow-control wait time</td><td>Demand exceeds the group’s budget. Compare other workloads in the group.</td></tr>
+        </tbody>
+      </table>
+      <details><summary>What if Key Visualizer shows a hotspot on new account IDs?</summary>
+        <p>First check that different stores lead different ID ranges. If all the rows still belong to one Region, changing the IDs will not spread the work across stores.</p>
+        <p>For a clustered <code>BIGINT</code> primary key, TiDB’s <code>AUTO_RANDOM</code> can vary the leading bits of generated IDs. Accounts opened together can then land in different ranges. Reading them together may cost more, and this change will not help a hotspot in an index ordered by opening time.</p>
+      </details>
+      <h2>Which transaction is holding the lock?</h2>
+      <p>A lock wait involves two transactions. The waiting one is easy to notice because its request is slow. The blocking one may have finished its last statement but left the transaction open. This query pairs each current wait with the transaction holding the lock:</p>
+      <pre>SELECT w.trx_id AS waiting, w.current_holding_trx_id AS blocking,
+       t.start_time, t.state
+FROM information_schema.data_lock_waits AS w
+LEFT JOIN information_schema.cluster_tidb_trx AS t
+  ON t.id = w.current_holding_trx_id
+LIMIT 10;</pre>
+      <p>The <code>waiting</code> column names the transaction that cannot proceed. <code>blocking</code>, <code>start_time</code> and <code>state</code> identify the lock holder and show how long it has been open and what it is doing. If it is idle, look for application work between its update and its commit.</p>
+      <p>These views require permission and show live activity. An empty result after a timeout does not rule out a lock wait. The blocker may already have finished. Check the logs and deadlock records for the original interval, and <a href="#lesson=recovery">check the transaction outcome before retrying</a>.</p>
+      <h2>Why can a query stall when all the stores are online?</h2>
+      <p>TiDB may already know where to find account 42 but still need a new <a href="#lesson=time&amp;section=3">read timestamp</a> from Placement Driver (PD). PD has its own voting members, separate from the copies of each TiKV Region.</p>
+      <p>Suppose two of three PD members go offline. The remaining member cannot form a majority, so requests for new timestamps can time out. Check PD availability even if every TiKV store is healthy.</p>
+    </article>
+    <article id="tiflash" hidden>
+      <h2>What does each query need to read?</h2>
+      <p>The bank can find account 42 by its ID. To add up every balance, it needs the balance column across all accounts, but none of the IDs or cities. In the sample table, account 87 adds $60 to the $140 held by accounts 42 and 125.</p>
+      <a class="lesson-diagram" href="images/tidb-01b-tikv-rows-tiflash-columns.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+        <img src="images/tidb-01b-tikv-rows-tiflash-columns.jpeg" width="2720" height="1530" loading="lazy"
+             alt="TiKV groups account 42’s ID, city and balance in one row. TiFlash groups the three balances in one column: $100 + $60 + $40 = $200." />
+      </a>
+      <p>Both layouts give the same answer. The difference matters when the bank has millions of accounts and many columns. TiFlash can skip columns the report never uses. Looking up one account by ID is already efficient in TiKV.</p>
+      <h2>Does the bank have to write every payment twice?</h2>
+      <p>No. The bank sends one transaction to TiDB. TiKV records the changes, and TiFlash receives a copy in the background. TiFlash follows the changes without voting on them. A transfer does not have to wait for TiFlash to catch up.</p>
+      <p>What if a report needs the new balance before TiFlash has received it? TiFlash checks the report’s read timestamp and waits if necessary. It cannot substitute an older balance just because that version is available.</p>
+      <h2>Which storage system did TiDB choose?</h2>
+      <p>TiDB can consider TiFlash once a copy of the table is available there. The bank still writes ordinary SQL. The <a href="#lesson=plans">execution plan</a> shows which storage system TiDB chose for the query.</p>
+      <pre>EXPLAIN SELECT SUM(balance) FROM accounts;</pre>
+      <p>Look for <code>tiflash</code> or <code>tikv</code> in the task column. On just three rows, TiDB may choose TiKV even when a TiFlash copy exists.</p>
+      <p>Using one database for everyday transactions and analytical reports is called hybrid transactional and analytical processing (HTAP).</p>
+    </article>
+    <article id="cursor" hidden>
+      <h2>Which payment did the report miss?</h2>
+      <p>Payment A starts at 14 but commits at 20. Payment B starts later, at 15, and commits first, at 16. The report at 18 correctly sees only B. The problem comes when it saves 15 as the position to start from next time.</p>
+      <p>By the next run A has committed, but its recorded start time is still 14. The filter excludes it. The same mistake can happen with increasing IDs assigned before commit.</p>
+      <h2>Which order does the report need?</h2>
+      <p>A stream that publishes changes in commit order puts B before A. After processing B, the report can save its position in that stream and pick up A next time. Rereading a short overlap and removing duplicates only helps if every late payment falls inside that overlap.</p>
+    </article>
+    <article id="cas" hidden>
+      <h2>How can the bank check and change the balance in one statement?</h2>
+      <p>The bank includes the balance it expects in the update itself. This is called <strong>compare-and-set</strong> (CAS). TiDB changes the row only if it still matches.</p>
+      <pre>UPDATE accounts SET balance = 200
+WHERE id = 42 AND balance = 100;
+SELECT ROW_COUNT();</pre>
+      <p>Here one changed row means the replacement succeeded. Zero means the account was missing or no longer held 100. The bank must reconsider the change rather than repeating it without the condition.</p>
+      <details><summary>What if the balance changed and then returned to 100?</summary>
+        <p>The balance check would pass. If the bank needs to detect every intervening update, it can store a revision number, check the expected revision and increment it on every change.</p>
+      </details>
+    </article>
+    <article id="deadlocks" hidden>
+      <h2>Why can’t either transfer finish?</h2>
+      <p>A holds account 42 and needs 125. B holds 125 and needs 42. Each is waiting for a lock the other will release only when it finishes. This cycle is a <strong>deadlock</strong>. TiDB breaks it by choosing a transaction to roll back.</p>
+      <h2>What changes if both lock the lower ID first?</h2>
+      <p>B now waits for 42 before it can lock 125. A can take both locks, finish and release them. B may still wait, but there is no cycle. A consistent order prevents this particular deadlock.</p>
+      <p>If TiDB rolls a transaction back, the bank must <a href="#lesson=recovery&amp;section=3">repeat the checks using current balances</a> before trying the transfer again.</p>
+    </article>
+    <article id="compatibility" hidden>
+      <h2>Does an empty search reserve the range?</h2>
+      <p>The example uses an indexed range scan at REPEATABLE READ. MySQL’s InnoDB engine can lock the empty space between IDs 42 and 87. That <strong>gap lock</strong> makes B wait. TiDB does not reserve the interval, so B can open account 60 immediately. If the rule depends on the entire range staying empty, use a <a href="#lesson=gaps&amp;variant=guard">shared guard row</a>.</p>
+      <details><summary>What if the query asks for exactly ID 60?</summary>
+        <p>An exact lookup is different from a range scan. At REPEATABLE READ, TiDB’s Point Get and Batch Point Get can lock a missing primary or unique key. Under READ COMMITTED they do not lock nonexistent keys. Even protecting 60 would leave 61 available.</p>
+      </details>
+      <h2>What else should the bank check before switching?</h2>
+      <table class="demo-table">
+        <thead><tr><th>Assumption to check</th><th>TiDB 8.5 behavior</th><th>Example</th></tr></thead>
+        <tbody>
+          <tr><th>Does the first read set the snapshot?</th><td>At REPEATABLE READ, TiDB uses the start of the explicit transaction. InnoDB usually uses the first ordinary read. A transfer between those events can change the answer.</td><td><a href="#lesson=why&amp;section=2">The 9:02 report</a></td></tr>
+          <tr><th>Will the second writer wait?</th><td>A pessimistic update may wait. An optimistic transaction can discover the conflict at commit instead. Check both results.</td><td><a href="#lesson=modes">Two writers, one row</a></td></tr>
+          <tr><th>Does a larger ID mean a later commit?</th><td>Servers can reserve IDs in batches. A smaller ID can appear after a larger one.</td><td><a href="#lesson=cursor">A missed payment</a></td></tr>
+        </tbody>
+      </table>
+      <p>Before switching, replay each sequence the application depends on. Compare which balances it reads, which statements wait and which changes actually commit.</p>
+    </article>
+  </section>
+  <div id="references"></div>
+  <footer><button id="fundPrev">Previous topic</button><button id="fundNext">Next topic</button></footer>
+</main>
+</div>
+<script id="tidb-model">
+const accounts=[
+  {id:42,city:"Lima",balance:100},
+  {id:87,city:"Kyoto",balance:60},
+  {id:125,city:"Lima",balance:40}
+];
+const sampleSQL=`CREATE TABLE accounts (
+  id BIGINT PRIMARY KEY CLUSTERED,
+  city VARCHAR(40) NOT NULL,
+  balance BIGINT NOT NULL,
+  KEY idx_city (city)
+);
+INSERT INTO accounts (id, city, balance)
+VALUES ${accounts.map(a=>`(${a.id}, '${a.city}', ${a.balance})`).join(", ")};`;
+
+// Region boundaries and replica placements are illustrative, not the result of the sample DDL.
+const regions=[
+  {id:"A",range:"id < 100",leader:1},
+  {id:"B",range:"id ≥ 100",leader:2},
+  {id:"C",range:"city index",leader:3}
+];
+const queries={
+  lookup:{
+    label:"Point read",sql:"SELECT balance FROM accounts WHERE id = 42;",
+    plan:"Point get",targets:["A"],result:"100",
+    prepare:"The bank knows exactly which account it wants. TiDB can build the key for row 42 from its ID and go straight to that row. This is a point read.",
+    execute:"The leader of Region A looks up account 42 and returns 100. The other two copies do not each run the query.",
+    finish:"The application receives 100. PD helped locate the row, but the balance came from TiKV."
+  },
+  range:{
+    label:"Range sum",sql:"SELECT SUM(balance) FROM accounts WHERE id BETWEEN 42 AND 125;",
+    plan:"Range scan + sum",targets:["A","B"],result:"200",
+    prepare:"BETWEEN includes both endpoints and every ID in between. The bank’s table has three such accounts: 42 and 87 in A, and 125 in B. Each Region can add up its own balances.",
+    execute:"Region A adds 100 for account 42 and 60 for account 87. Region B contributes 40 for account 125. The leaders can work at the same time.",
+    finish:"TiDB combines the two subtotals: 160 + 40 = 200. This includes account 87, unlike a transfer between just 42 and 125."
+  },
+  index:{
+    label:"City index",sql:"SELECT balance FROM accounts USE INDEX (idx_city) WHERE city = 'Lima';",
+    plan:"Index lookup",targets:["C","A","B"],result:"100 and 40",
+    prepare:"The bank knows the city, not the IDs. An index is a sorted list that lets TiDB look up account IDs by city. This one lists the IDs for Lima but does not store balances.",
+    execute:"Region C returns IDs 42 and 125. TiDB asks Region A for account 42 and Region B for account 125.",
+    finish:"TiDB returns 100 and 40, in no guaranteed order. Finding the IDs took one Region. Reading the balances took two more."
+  },
+  update:{
+    label:"Update",sql:"BEGIN;\nUPDATE accounts SET balance = balance + 10 WHERE id = 42;\nCOMMIT;",
+    plan:"Read, then write",targets:["A"],result:"1 row changed",
+    prepare:"The bank adds 10 to account 42. Only the balance changes, so the list of accounts by city stays the same.",
+    execute:"The balance is 100. Region A’s leader proposes the change to 110. Two of the three copies must agree on each change, so one unavailable copy need not stop the update.",
+    finish:"COMMIT makes the change final. A new query for account 42 now returns 110. The other examples still start at 100."
+  }
+};
+
+const transfer=[
+  ["BEGIN;",["100 / 40","100 / 40","140"],"BEGIN starts one transaction for both changes. Neither balance has changed yet."],
+  ["UPDATE accounts SET balance = balance - 20 WHERE id = 42;",["80 / 40","100 / 40","140"],"The writer subtracts 20 (the debit) and sees 80. The change is still private. A separate query still reads 100 for account 42."],
+  ["UPDATE accounts SET balance = balance + 20 WHERE id = 125;",["80 / 60","100 / 40","140"],"The writer adds 20 (the credit). Both changes are ready, but neither is final. The reader still sees 100 and 40."]
+];
+const gapScan={label:"TiDB range",frames:[
+  ["SELECT id FROM accounts WHERE id > 42 AND id < 87 FOR UPDATE;",["No matches","No gap lock","Ready"],"The search found no rows to lock. It did not reserve space for future accounts."],
+  ["INSERT INTO accounts VALUES (60, 'Kyoto', 25);",["Still active","Gap open","Inserts 60"],"The new ID is not a duplicate. A’s earlier search does not block B’s insert."],
+  ["COMMIT;  -- A",["Commits","No gap lock","Already inserted"],"B opened account 60 before A finished. A cannot safely choose a different ID based on the earlier empty result."]
+]};
+// Each trace frame is [statement or protocol action, displayed cells, explanation, optional warning flag].
+const lessons=[
+  {
+    chapter:"How TiDB works",id:"why",title:"Why TiDB?",question:"When does splitting a table across servers help?",
+    intro:"A bank keeps its accounts in a MySQL table. Each row holds an account ID, a city and a balance. Checking a balance reads a row. Changing it writes to that row. One server, called the primary, stores the whole table and handles every write.",
+    setup:"As the bank grows, the table may no longer fit on one server, or writes may arrive faster than the primary can process them. TiDB is a distributed SQL database. It can spread the rows and the work across several servers while the bank’s application still sees one table.",
+    refs:{"Architecture":"tidb-architecture"}
+  },
+  {
+    id:"architecture",title:"Architecture and Raft",question:"How does TiDB find one account?",
+    intro:"The bank’s application asks a TiDB server for the balance of account 42. The server can run the SQL, but the row lives in TiKV, the storage system. Each row has an address called a key. In this table the key includes the account ID.",
+    setup:"TiKV keeps keys in order and divides them into ranges called Regions. Placement Driver (PD) keeps a map of those ranges. When TiDB needs a fresh map, it asks PD for directions. Here IDs below 100 belong to Region A, so that is where TiDB looks for account 42.",
+    lab:"From SQL to a result",steps:["Plan","Route","Execute","Return"],modes:queries,
+    refs:{"Architecture":"tidb-architecture","Storage and Raft":"tidb-storage"}
+  },
+  {
+    id:"hotspots",title:"Write hotspots",question:"Why can one storage server get all the new writes?",
+    intro:"Splitting the bank’s table across servers spreads out the existing accounts. It doesn’t necessarily spread out the work of opening new ones. Each new account goes to the range of IDs, or Region, that contains its ID.",
+    setup:"Suppose one Region covers IDs 3001–4000. If the bank assigns 3001, 3002, 3003 and so on, the same storage server handles every insert because it leads that Region. This concentration of writes is a hotspot, even though every row is different.",
+    lab:"Where 1,000 new accounts go",steps:["100 rows","250 rows","500 rows","1,000 rows"],
+    caption:"The bank imports 1,000 accounts into a separate table. Four stores each lead one ID range. The numbers count new entries in each range, before replication. The bars show each range’s share of the entries so far.",
+    modes:{sequential:{label:"Consecutive IDs"},distributed:{label:"Spread IDs"},indexed:{label:"Spread IDs + time index"}},
+    refs:{"Write hotspots":"troubleshoot-hot-spot-issues"}
+  },
+  {
+    chapter:"Transactions",id:"transactions",title:"Atomic transfers",question:"Can a customer see half a transfer?",
+    intro:"The bank moves 20 from account 42 to account 125. The two balances should go from 100 and 40 to 80 and 60. If the bank saves the subtraction before the addition, a customer checking both balances could see only 120 instead of 140.",
+    setup:"The bank groups the changes in one transaction. COMMIT saves the pending changes and ROLLBACK discards them. One connection (the writer) makes the transfer. Another (the reader) checks both balances in a single new query after each step.",
+    lab:"What each connection sees",steps:["Start","Debit","Credit","Finish"],
+    columns:["Writer sees · 42 / 125","Reader sees · 42 / 125","Reader’s total"],
+    modes:{
+      commit:{label:"Commit",frames:[...transfer,
+        ["COMMIT;",["80 / 60","80 / 60","140"],"The reader now sees both new balances. At no point did the reader see only the debit."]]},
+      rollback:{label:"Roll back",frames:[...transfer,
+        ["ROLLBACK;",["100 / 40","100 / 40","140"],"Neither change survives. A fresh read in the writer’s session also sees the original balances."]]},
+      auto:{label:"Autocommit",frames:[
+        ["SET autocommit = 1;   -- no explicit BEGIN",["100 / 40","100 / 40","140"],"Autocommit makes each statement a transaction of its own unless the application groups them with BEGIN. Here the bank omits BEGIN."],
+        [transfer[1][0],["80 / 40","80 / 40","120"],"The debit committed on its own. A crash now would leave the transfer incomplete."],
+        [transfer[2][0],["80 / 60","80 / 60","140"],"The separate credit restores the total. That does not erase the inconsistent result a reader could already have seen."],
+        ["ROLLBACK;",["80 / 60","80 / 60","140"],"There is no active transaction to roll back. Both earlier statements already committed."]
+      ]},
+      failure:{label:"Statement failure",frames:[
+        ...transfer.slice(0,2),
+        ["UPDATE accounts SET balnce = balance + 20 WHERE id = 125;",["80 / 40","100 / 40","140"],"The bank misspelled balance as balnce. TiDB rejects the credit, but the earlier debit is still pending. COMMIT now would save only the debit and leave 120.",true],
+        ["ROLLBACK;  -- application stops on the credit error",["100 / 40","100 / 40","140"],"Rolling back the whole transfer discards the pending debit. Correct the statement before a new attempt."]
+      ]}
+    },
+    refs:{"Transaction statements":"transaction-overview"}
+  },
+  {
+    id:"time",title:"Distributed time",question:"How can a transfer make 140 look like 160?",
+    intro:"The bank moves 20 from account 42 to 125 in one transaction. Suppose a customer reads 42 just before the transfer and 125 just after it. The first balance still includes the 20 that moved. The second already includes it too.",
+    setup:"A snapshot is a view of the database at one point in time. Two separate queries can read different snapshots. A single query gives both Regions the same read timestamp, so they use the same snapshot even if one responds later.",
+    lab:"Two queries or one sum",steps:["Read ID 42","Commit transfer","Read ID 125","Read again"],
+    caption:"Account 42 starts at 100 and account 125 at 40. The first read happens at timestamp 18, the transfer commits at 20 and the second read happens at 25. These timestamps show order, not elapsed seconds.",
+    columns:["Region · account","Latest balance","Read timestamp","Balance read"],
+    modes:{separate:{label:"Separate reads"},shared:{label:"Shared snapshot"}},
+    refs:{"Timestamp oracle":"tso","Snapshots and isolation":"transaction-isolation-levels"}
+  },
+  {
+    id:"mvcc",title:"MVCC and snapshots",question:"How can a query still read an old balance?",
+    intro:"A query starts before an update commits but reaches the row afterward. If TiKV had replaced the old balance, it could no longer answer that query. Instead it keeps several versions of the row. This is multi-version concurrency control (MVCC).",
+    setup:"In a new example, three transactions set account 42 to 100, then 200, then 300. For a reader in another transaction, the right version is the last one that committed by the snapshot’s timestamp. Starting an update before that cutoff is not enough.",
+    lab:"One account, three versions",steps:["Snapshot 12","Snapshot 18","Snapshot 25","Snapshot 32"],
+    caption:"In the middle column, 14 → 20 means the writer started at timestamp 14 and committed at 20. A reader at 18 is between those events.",
+    columns:["Version · balance","Start → commit","At this snapshot"],
+    snapshots:[12,18,25,32],versions:[{start:5,commit:10,value:100},{start:14,commit:20,value:200},{start:22,commit:30,value:300}],
+    refs:{"MVCC storage":"tidb-storage","Garbage collection":"garbage-collection-overview"}
+  },
+  {
+    id:"isolation",title:"Isolation levels",question:"Will reading the same balance twice give the same answer?",
+    intro:"A single query uses one snapshot. What happens when a transaction runs a second query? Its isolation level determines whether an ordinary SELECT keeps the original snapshot or gets a newer one.",
+    setup:"Two connections, called sessions A and B, share account 42. B reads 100. Then A changes it to 200 and commits. Under REPEATABLE READ, B keeps its starting snapshot. Under READ COMMITTED, B gets a fresh snapshot for each statement.",
+    example:"BbBrAbAuAcBr",pause:5,
+    guide:{
+      5:"B is about to read again. Choose Read in B to predict the balance. Changing Isolation replays the same events under the other rule.",
+      6:"B gets 100 under REPEATABLE READ because A committed after B began. Under READ COMMITTED, the second read starts after A committed, so B gets 200."
+    },
+    refs:{"Isolation levels":"transaction-isolation-levels"}
+  },
+  {
+    id:"modes",title:"Transaction modes",question:"What if two writers change the same balance?",
+    intro:"Two sessions begin when account 42 holds 100. A wants to set the balance to 200 and B wants to set it to 300. The isolation level tells each session what it can read. The transaction mode determines when the writers discover the conflict.",
+    setup:"In pessimistic mode, A locks the row when it updates it. B has to wait. In optimistic mode, each writer keeps a private change and TiDB checks for conflicts at commit. The isolation level stays at REPEATABLE READ in both cases.",
+    example:"AbBbAuBuAcBc",pause:3,
+    guide:{
+      3:"A has proposed 200 but has not committed. Choose Update to 300 in B. At step 4, switch Transaction mode to compare B’s response, then use Next for each commit.",
+      4:"B must wait for A’s lock in pessimistic mode. In optimistic mode B can propose 300 immediately, but it still has to pass the check at commit. Next, A commits first.",
+      5:"A has committed 200. In pessimistic mode B now has the lock. In optimistic mode B still has to check whether the row changed after B began.",
+      6:"In pessimistic mode B waited, then replaced 200 with 300. In optimistic mode TiDB rejected B’s change because A had already changed the row. The balance stayed 200."
+    },
+    refs:{"Optimistic transactions":"optimistic-transaction","Pessimistic transactions":"pessimistic-transaction"}
+  },
+  {
+    chapter:"Correctness",id:"locks",title:"Pessimistic locking",question:"When should a reader wait for a writer?",
+    intro:"A customer checking a balance can read an earlier committed value. A bank deciding whether to approve a withdrawal may need the current balance and a way to keep it from changing before the debit.",
+    setup:"In a pessimistic transaction, SELECT FOR UPDATE asks for the current row and locks it until the transaction ends. If another writer already holds the lock, this read waits. An ordinary SELECT can still read its snapshot.",
+    example:"AbBbAuBlAcBr",pause:3,
+    guide:{
+      3:"Account 42 holds 100. A has changed it to 200 without committing. In B, choose SELECT FOR UPDATE. Once B waits, commit or roll back A and see which balance B gets.",
+      4:"B needs the lock that A holds. If A commits, B gets 200. If A rolls back, B gets 100. Either decision releases A’s lock.",
+      5:"B locked the row and read 200. What will an ordinary Read in B return now?",
+      6:"The locking read got the current balance, 200. It did not change B’s starting snapshot. B’s ordinary read still gets 100 under REPEATABLE READ but gets 200 under READ COMMITTED."
+    },
+    refs:{"Pessimistic transactions":"pessimistic-transaction"}
+  },
+  {
+    id:"skew",title:"Write skew",question:"Can two withdrawals each pass a check and still break the rule?",
+    intro:"Suppose the bank requires accounts 42 and 125 to keep at least 100 between them. They hold 100 and 40. Either account can spare 30 on its own: the total would be 110. If both withdrawals go through, only 80 remains.",
+    setup:"Session A withdraws from 42 and session B from 125. They check the same total but update different rows. If each locks only its own row, both withdrawals can succeed and break the rule. This is write skew. Both sessions use pessimistic transactions at REPEATABLE READ.",
+    lab:"Protect a combined minimum",steps:["Check","A withdraws","A commits","B decides"],
+    columns:["Session A · withdraw from 42","Session B · withdraw from 125","Committed total"],
+    modes:{
+      plain:{label:"Plain reads",frames:[
+        ["-- Each session runs this before either writes\nSELECT SUM(balance) FROM accounts WHERE id IN (42, 125);",["Sees 140","Sees 140","140"],"Both approve a withdrawal: 140 − 30 = 110. Neither plain read locks the inputs."],
+        ["-- A\nUPDATE accounts SET balance = balance - 30 WHERE id = 42;",["70 pending","Still sees 140","140"],"A locks only account 42. B plans to change account 125, so that lock will not stop B."],
+        ["COMMIT;  -- A",["Commits 70","Snapshot still 140","110"],"B’s snapshot has not changed. Checking the same plain SELECT again would still pass."],
+        ["-- B, relying on the earlier check\nUPDATE accounts SET balance = balance - 30 WHERE id = 125;\nCOMMIT;",["70","10","80 · below minimum"],"Both writes commit. The total is 70 + 10 = 80. Neither writer had to overwrite the other’s row.",true]
+      ]},
+      locked:{label:"Lock both rows",frames:[
+        ["-- Both sessions use the same order; A gets there first\nSELECT balance FROM accounts WHERE id = 42 FOR UPDATE;\nSELECT balance FROM accounts WHERE id = 125 FOR UPDATE;",["Locks both · 140","Waits on 42","140"],"B cannot finish its check until A releases the first lock."],
+        ["-- A\nUPDATE accounts SET balance = balance - 30 WHERE id = 42;",["70 pending","Still waiting","140"],"A based its decision on both locked rows. Its change is still private."],
+        ["COMMIT;  -- A; B resumes both locking reads",["Commits 70","Reads 70 + 40","110"],"B now holds both locks. Use the current values returned by FOR UPDATE, not an old snapshot."],
+        ["ROLLBACK;  -- B: 110 - 30 would leave 80",["70","40 · unchanged","110 · safe"],"B declines the withdrawal. Every writer must lock and recheck the same inputs."]
+      ]}
+    },
+    refs:{"Snapshot isolation and write skew":"transaction-isolation-levels","Current reads":"pessimistic-transaction"}
+  },
+  {
+    id:"gaps",title:"Missing rows and gaps",question:"Does locking an empty range keep it empty?",
+    intro:"Suppose the bank can issue just one new account ID between 42 and 87. There are no accounts in that interval yet. Session A checks that the range is empty before picking an ID. Can session B open account 60 while A is still deciding?",
+    setup:"In TiDB, a locking range scan protects the rows it finds, not the gaps between them. To reserve this interval, the bank can give both sessions one existing row to lock first. That row is called a guard.",
+    lab:"Two sessions, one empty range",steps:["A checks","B tries to insert","A commits"],columns:["Session A","What is locked?","Session B"],
+    modes:{
+      tidb:gapScan,
+      guard:{label:"Explicit guard",frames:[
+        ["SELECT id FROM allocation_ranges WHERE id = 1 FOR UPDATE;",["Locks the guard","Existing row 1","Ready"],"The bank has set aside row 1 in a separate table, allocation_ranges, to represent this interval. A locks that row before checking for accounts."],
+        ["SELECT id FROM allocation_ranges WHERE id = 1 FOR UPDATE;  -- B",["Still active","Row 1 held by A","Waits on row 1"],"B follows the same protocol before inserting. A writer bypassing this guard could still insert."],
+        ["COMMIT;  -- A releases the guard",["Commits","Row 1 held by B","Rechecks interval"],"B now checks the current rows in the interval. If A opened any account there, B must decline ID 60. Otherwise B can insert it while holding the guard."]
+      ]}
+    },
+    refs:{"Pessimistic locking":"pessimistic-transaction"}
+  },
+  {
+    id:"distributed",title:"Distributed commit",question:"How do two Regions commit one transfer?",
+    intro:"The bank transfers 20 from account 42 in Region A to account 125 in Region B. Raft can make the copies of each Region agree, but what if A accepts the debit and B rejects the credit? The transfer needs one decision that both Regions follow.",
+    setup:"In classic two-phase commit (2PC), TiDB first asks both Regions to prepare their changes. This is the prewrite. Only if both succeed can TiDB commit one chosen key, the primary. Here that is account 42. The other key, the secondary, follows its decision.",
+    lab:"One decision for both balances",steps:["Private changes","Prewrite","Decide","Finish"],columns:["Region A · primary","Region B · secondary","Transaction"],
+    modes:{
+      commit:{label:"Commit",frames:[
+        ["Debit 42 and credit 125 in one transaction",["100","40","Private"],"The writer sees 80 and 60. The Regions still hold the original balances, 100 and 40."],
+        ["Prewrite both key ranges",["80 pending","60 pending","Prepared"],"Both Regions accept the proposed values and lock the keys. Neither balance has committed yet."],
+        ["Obtain commit_ts and commit the primary",["80 committed","60 pending","Committed"],"The transfer is final. Pending means Region B still has to record the decision. A reader can check the primary to learn that the credit committed too."],
+        ["Finish the secondary",["80 committed","60 committed","Committed"],"A fresh snapshot can read 80 and 60. An old snapshot still sees 100 and 40."]
+      ]},
+      abort:{label:"Optimistic conflict",frames:[
+        ["BEGIN OPTIMISTIC;  -- prepare the debit and credit privately",["100","40","Private"],"Both updates are private. Before the next step, another writer changes account 125 and commits."],
+        ["Prewrite: the credit encounters a conflict",["80 pending","Conflict","Cannot commit"],"The primary has not committed. The credit is rejected before a final decision."],
+        ["Roll back tentative writes",["Rolling back","No credit","Aborted"],"The transaction is abandoned. The pending debit must be removed, not exposed to other clients."],
+        ["Resolve remaining locks",["No debit","No credit","Aborted"],"Neither change from this transaction is visible. A new attempt must recheck the latest balances."]
+      ]},
+      lost:{label:"Reply lost",frames:[
+        ["Debit 42 and credit 125 in one transaction",["100","40","Private"],"The bank asks to move 20. It expects a reply telling it whether the transfer succeeded."],
+        ["Prewrite both key ranges",["80 pending","60 pending","Prepared"],"Both Regions accept the proposed changes. The transfer is not yet final."],
+        ["Primary committed; connection lost before reply",["80 committed","60 pending","Committed"],"The database has committed, but the bank missed the reply. Sending another transfer could pay twice."],
+        ["Finish the secondary",["80 committed","60 committed","Committed"],"Region B follows the primary’s decision. The bank still cannot tell what happened unless it has a way to identify this particular transfer."]
+      ]}
+    },
+    refs:{"Classic 2PC protocol":"optimistic-transaction","Transaction overview":"transaction-overview"}
+  },
+  {
+    id:"recovery",title:"Failures and retries",question:"Is it safe to send the transfer again?",
+    intro:"The bank asks TiDB to commit a transfer of 20 from account 42 to 125. The connection drops before the reply arrives. If the transfer succeeded, sending it again could pay twice. If it failed, doing nothing leaves the recipient unpaid.",
+    setup:"The bank gives this transfer a unique ID, tx-7, and saves a record of it in the same transaction as the two balance changes. The application can then look up tx-7 after reconnecting. A retry must use that same ID.",
+    lab:"Same missing reply, two possible outcomes",steps:["Submit","Lose reply","Reconnect","Resolve"],
+    columns:["Transfer record","Balances · 42 / 125","Client"],
+    modes:{
+      committed:{label:"Server committed",frames:[
+        ["-- One transaction: insert tx-7, debit 42 and credit 125",["Pending","100 / 40","Submitting"],"Use tx-7 for this request only. The balances shown are committed values."],
+        ["COMMIT;  -- reply lost",["tx-7","80 / 60","Unknown"],"The database committed all three changes. Only the reply was lost."],
+        ["SELECT from_id, to_id, amount FROM transfers WHERE transfer_id = 'tx-7';",["42 → 125 · 20","80 / 60","Match"],"The recorded sender, recipient and amount all match. If any differed, the bank would have to reject the reused ID."],
+        ["-- Return the recorded success; do not debit again",["tx-7","80 / 60","Success"],"The client confirms a single payment without sending another update."]
+      ]},
+      aborted:{label:"Server rolled back",frames:[
+        ["-- One transaction: insert tx-7, debit 42 and credit 125",["Pending","100 / 40","Submitting"],"The same ID protects the entire operation, not just the debit."],
+        ["COMMIT;  -- connection lost",["Absent","100 / 40","Unknown"],"This time nothing committed. From the client’s perspective the failure looks identical."],
+        ["SELECT from_id, to_id, amount FROM transfers WHERE transfer_id = 'tx-7';",["No row","100 / 40","Unconfirmed"],"An absent record alone is inconclusive. The original transaction might still be in progress."],
+        ["BEGIN PESSIMISTIC;\nINSERT INTO transfers VALUES ('tx-7', 42, 125, 20);\n-- On success only: repeat both checked updates and commit",["tx-7","80 / 60","Success"],"The retry claims the same ID, then completes the transfer. If the first attempt won the race, the duplicate key would stop this attempt instead."]
+      ]}
+    },
+    refs:{"Statement rollback":"transaction-overview","Lock conflicts":"troubleshoot-lock-conflicts","Write conflicts":"troubleshoot-write-conflicts"}
+  },
+  {
+    chapter:"Query performance",id:"indexes",title:"Index design",question:"Why does the order of index columns matter?",
+    intro:"The bank wants the IDs and balances of customers in Lima with at least 50 in their accounts. An index is a sorted list that lets TiDB skip entries it knows cannot match. How much it can skip depends on which column comes first.",
+    setup:"A two-column index sorts by the first column, then by the second within each group of equal values. Both indexes here also store the account ID. Either can answer the query without fetching the original rows, but one makes TiDB read an extra entry.",
+    lab:"Same accounts, different order",steps:["Index entries","Range to read","Matching rows"],
+    caption:"The first two values follow the index order. The last is the account ID. For account 125, the same data appears as Lima · 40 · 125 or 40 · Lima · 125.",
+    columns:["First entry","Second entry","Third entry"],
+    modes:{
+      city:{label:"City first",frames:[
+        ["KEY idx_city_balance (city, balance)",["Kyoto · 60 · 87","Lima · 40 · 125","Lima · 100 · 42"],"Within each city, entries are already sorted by balance."],
+        ["WHERE city = 'Lima' AND balance >= 50",["Skip","Skip","Read 42"],"Start at (Lima, 50) and stop at the end of Lima. Only one entry lies in this range."],
+        ["SELECT id, balance FROM accounts WHERE city = 'Lima' AND balance >= 50;",["—","—","42 · 100"],"One index entry visited, one result. The index already has both output columns."]
+      ]},
+      balance:{label:"Balance first",frames:[
+        ["KEY idx_balance_city (balance, city)",["40 · Lima · 125","60 · Kyoto · 87","100 · Lima · 42"],"Cities are grouped only within equal balances."],
+        ["WHERE city = 'Lima' AND balance >= 50",["Skip","Read 87","Read 42"],"Seek to balance 50. Kyoto is inside this balance range even though it is not in the result."],
+        ["SELECT id, balance FROM accounts WHERE city = 'Lima' AND balance >= 50;",["—","Filter out 87","42 · 100"],"Two index entries visited, one result. Filtering can still happen in storage without fetching records."]
+      ]}
+    },
+    refs:{"Index access":"explain-indexes","Clustered indexes":"clustered-indexes","Index storage":"tidb-computing"}
+  },
+  {
+    id:"plans",title:"Execution plans",question:"How does TiDB turn a query into storage requests?",
+    intro:"The bank’s original city index lists account IDs, not balances. Asking for IDs in Lima can stop at the index. Asking for balances may require a second trip to the table. An execution plan shows which steps TiDB chose for a particular query.",
+    setup:"Each step is an operator. The Task column shows where it runs: root is the TiDB server and cop[tikv] is a storage task. The last two columns compare how many rows TiDB expected each operator to produce (estRows) with how many it produced (actRows).",
+    lab:"How TiDB answers a query about Lima",steps:["Find keys","Fetch or filter","Return"],
+    caption:"These are simplified examples, not measurements. The highlight follows the work from storage to the result at the top. On a real server, EXPLAIN ANALYZE runs the statement.",
+    modes:{
+      lookup:{label:"Index lookup",sql:"SELECT balance FROM accounts WHERE city = 'Lima';",operators:[
+        {operator:"IndexLookUp",task:"root",estRows:1,actRows:2,highlight:[2]},
+        {operator:"├─ IndexRangeScan (Build)",task:"cop[tikv]",estRows:1,actRows:2,highlight:[0]},
+        {operator:"└─ TableRowIDScan (Probe)",task:"cop[tikv]",estRows:1,actRows:2,highlight:[1]}
+      ],notes:["The city index lists two IDs for Lima, 42 and 125. TiDB expected one. This step builds the list of IDs to look up.","TiKV fetches the two records by ID to get balances 100 and 40. This step can send requests to both Region A and Region B.","TiDB returns two balances. The same two accounts passed through all three steps, so adding the operator counts would count each account three times."]},
+      covering:{label:"Covering",sql:"SELECT id FROM accounts WHERE city = 'Lima';",operators:[
+        {operator:"IndexReader",task:"root",estRows:1,actRows:2,highlight:[2]},
+        {operator:"└─ IndexRangeScan",task:"cop[tikv]",estRows:1,actRows:2,highlight:[0,1]}
+      ],notes:["The same city range produces account IDs 42 and 125.","The highlight stays on the index scan. The query only asks for IDs, so there is no need to fetch the account rows.","IndexReader returns two IDs. Asking for IDs instead of balances saved the second trip to storage."]},
+      sum:{label:"Sum",sql:"SELECT SUM(balance) FROM accounts WHERE city = 'Lima';",operators:[
+        {operator:"HashAgg (final)",task:"root",estRows:1,actRows:1,highlight:[2]},
+        {operator:"└─ TableReader",task:"root",estRows:2,actRows:2,highlight:[2]},
+        {operator:"   └─ HashAgg (partial)",task:"cop[tikv]",estRows:2,actRows:2,highlight:[1]},
+        {operator:"      └─ Selection",task:"cop[tikv]",estRows:1,actRows:2,highlight:[1]},
+        {operator:"         └─ TableFullScan",task:"cop[tikv]",estRows:3,actRows:3,highlight:[0]}
+      ],notes:["TableFullScan reads all three records across two Regions. This plan starts at the bottom of the tree.","Selection drops the Kyoto account. Each Region adds its Lima balances (HashAgg): Region A sends 100 and Region B sends 40.","TiDB combines the two subtotals into one result: 140. Returning one row took three record reads."]}
+    },
+    refs:{"Execution plans":"explain-overview","EXPLAIN ANALYZE":"sql-statement-explain-analyze","Index operators":"explain-indexes","Statistics":"statistics"}
+  },
+  {
+    id:"platform",title:"Resource control",question:"Why can a fast query end up waiting?",
+    intro:"A balance lookup and a report that totals a million balances each count as one query. The report usually needs much more work. TiDB measures that work in request units (RU), so the bank can give reports a budget based on the resources they use.",
+    setup:"Queries in the same resource group share a budget. The bank gives its reports 600 request units per second (RU/s). If the reports spend units faster than the group gets them back, even a small request in that group may have to wait.",
+    lab:"Will the reports fit in 600 RU/s?",steps:["Light work","More work","Fewer queries","Less work"],
+    caption:"The group cannot exceed its rate once its reserve runs out. Multiply statements per second by the average RU per statement.",
+    options:[["fits","Within budget"],["over","Over budget"]],
+    quiz:[
+      {question:"The bank runs 200 statements per second at 2 RU each. Does the budget cover them?",answer:"fits",why:"200 × 2 = 400 RU/s. The group has 200 RU/s to spare."},
+      {question:"The rate stays at 200 statements per second, but each now costs 4 RU. Is there enough capacity?",answer:"over",why:"200 × 4 = 800 RU/s. Once the reserve runs out, the group has to queue some work."},
+      {question:"The bank slows down to 160 statements per second at 4 RU each. Is that enough?",answer:"over",why:"160 × 4 = 640 RU/s. Even at this lower rate, demand still exceeds the budget by 40 RU/s."},
+      {question:"The bank keeps 160 statements per second but reduces the average cost to 3 RU. Does the work fit now?",answer:"fits",why:"160 × 3 = 480 RU/s. The bank brought demand below the limit without raising the budget."}
+    ],
+    refs:{"Resource groups":"tidb-resource-control-ru-groups"}
+  },
+  {
+    id:"troubleshooting",title:"Troubleshooting",question:"Why did the bank’s requests get slower?",
+    intro:"A slow request may be doing more work than before, or it may be waiting to do the same work. A query that scans every account needs a different fix from a one-row update waiting for another transaction to release a lock.",
+    setup:"The pattern of slow requests helps narrow the search. One busy store can point to a hotspot. Unrelated queries slowing down together in one resource group can point to a shared limit. Each case below asks which evidence would help distinguish the causes.",
+    lab:"Where to look first",steps:["One query","One account","One store","One group"],
+    options:[["plan","Query plan"],["lock","Lock waits"],["keys","Key Visualizer"],["quota","Resource group"]],
+    quiz:[
+      {question:"A search for Lima accounts returns two rows but scans the whole table. Other requests are fast. Where would you look first?",answer:"plan",why:"The query plan shows whether TiDB used the city index and how many matches it expected. A bad estimate can make a full scan look cheaper than a lookup."},
+      {question:"One transfer has found account 42 but cannot update it. Another writer has not committed. What would you check first?",answer:"lock",why:"The lock wait list can tell you whether the other transaction still holds this row. It might be sitting idle between statements."},
+      {question:"The bank is opening many accounts. One TiKV store is busy and there are few lock waits. Where could you see which range gets the writes?",answer:"keys",why:"Key Visualizer shows activity by key range over time. A busy range in the time index calls for a different fix than a busy range of account IDs."},
+      {question:"Unrelated queries in one group start waiting at the same time. Their plans have not changed and other groups are fine. What would you inspect first?",answer:"quota",why:"Compare the resource group’s RU usage with its budget and check how long requests waited for capacity. A common slowdown is a clue, not proof of a limit."}
+    ],
+    refs:{"Lock conflicts":"troubleshoot-lock-conflicts","Write conflicts":"troubleshoot-write-conflicts","Slow queries":"dashboard-slow-query","Key Visualizer":"dashboard-key-visualizer","Error codes":"error-codes"}
+  },
+  {
+    chapter:"Analytics",id:"tiflash",title:"TiFlash for reports",question:"Why store the same accounts two ways?",
+    intro:"A customer wants to see one account. The bank wants to know how much money all its customers hold. Both questions use the same table, but they need very different parts of it.",
+    setup:"TiKV keeps each account’s details together in a row. TiFlash can keep an additional copy organized by column, so a report can read balances together without reading everything else about each customer.",
+    refs:{"TiFlash overview":"tiflash-overview","Execution plans":"explain-overview"}
+  },
+  {
+    chapter:"Further examples",id:"cursor",title:"Report cursors",question:"How can a report skip a payment that committed?",
+    intro:"The bank wants each report to include only payments it has not counted yet. It gives each payment the time its transaction started. After each run, the report saves the largest start time it saw. That saved position is called a cursor.",
+    setup:"The next run asks for payments with a time greater than the cursor. That works if payments finish in the order they started. What happens if a later payment finishes first?",
+    lab:"Two payments, two report runs",steps:["Payments start","B commits","First report","A commits","Next report"],
+    columns:["Payment A · time 14","Payment B · time 15","Report"],
+    modes:{payments:{frames:[
+      ["14: A begins\n15: B begins",["Pending","Pending","Not run yet"],"The payment times come from the start of each transaction. Neither payment is visible yet."],
+      ["16: B commits",["Pending","Visible","Not run yet"],"B started second but finished first."],
+      ["18: Report reads committed payments",["Pending","Visible","Counts B · saves 15"],"The report correctly sees only B. It saves B’s start time, 15, as its cursor."],
+      ["20: A commits",["Visible","Visible","Cursor still 15"],"A is now visible. Its recorded time is still 14. Will a search for times greater than 15 find it?"],
+      ["Next run: WHERE event_time > 15",["14 excluded","15 excluded","No new payments"],"Skipping B is correct. Skipping A is not: the bank has never counted it.",true]
+    ]}},
+    refs:{"Transaction timestamps":"tso"}
+  },
+  {
+    id:"cas",title:"Conditional updates",question:"Can the bank avoid overwriting a newer balance?",
+    intro:"Session A reads 100 and wants to replace it with 200, but only if the balance is still 100. Session B could change it before A writes. A second check followed by a separate update would leave the same opening.",
+    setup:"A conditional update checks the expected balance and writes the replacement in one statement. The number of rows changed tells the bank whether the condition held.",
+    lab:"What if B changes the row first?",steps:["Read","Before the update","Update"],
+    columns:["A expects","Balance in the bank","Rows changed by A"],
+    modes:{
+      same:{label:"No competing change",frames:[
+        ["SELECT balance FROM accounts WHERE id = 42;",["100","100","—"],"A plans to replace 100 with 200."],
+        ["B makes no change",["100","100","—"],"The balance still matches what A read."],
+        ["UPDATE accounts SET balance = 200 WHERE id = 42 AND balance = 100;",["100","200","1"],"The condition matched, so A changed the balance to 200."]
+      ]},
+      changed:{label:"B withdraws 20",frames:[
+        ["SELECT balance FROM accounts WHERE id = 42;",["100","100","—"],"A plans to replace 100 with 200."],
+        ["B withdraws 20 and commits",["100","80","—"],"The bank now holds 80. A is still relying on the earlier 100."],
+        ["UPDATE accounts SET balance = 200 WHERE id = 42 AND balance = 100;",["100","80","0"],"The account exists, but 80 does not match 100. A leaves B’s withdrawal intact."]
+      ]}
+    },
+    refs:{"UPDATE":"sql-statement-update"}
+  },
+  {
+    id:"deadlocks",title:"Deadlocks",question:"When does waiting become a deadlock?",
+    intro:"Two transfers need accounts 42 and 125. A starts by locking 42. If B starts by locking 125, each transfer can end up waiting for the other to finish.",
+    setup:"Both transfers need both locks before changing either balance. The only difference between the examples is which account B asks for first.",
+    lab:"Who can finish?",steps:["A starts","B starts","A asks for 125","Outcome"],
+    columns:["Transfer A","Transfer B","Can either proceed?"],
+    modes:{
+      opposite:{label:"Opposite order",frames:[
+        ["A locks 42",["Holds 42","Not started","Yes"],"A still needs 125."],
+        ["B locks 125",["Holds 42","Holds 125","Yes"],"Each transfer holds a lock that the other will need."],
+        ["A requests 125",["Waits for B","Holds 125","B can still act"],"A cannot continue, but B has not yet asked for 42."],
+        ["B requests 42",["Waits for B","Waits for A","Neither"],"The waits form a cycle. TiDB must break it by rolling back a transaction.",true]
+      ]},
+      ordered:{label:"Both start with 42",frames:[
+        ["A locks 42",["Holds 42","Not started","Yes"],"A still needs 125."],
+        ["B requests 42",["Holds 42","Waits for A","A can still act"],"B has not locked 125, so A can still get it."],
+        ["A locks 125",["Holds both","Waits for A","A can finish"],"Only B is waiting. Nothing prevents A from finishing."],
+        ["A commits and releases both locks",["Finished","Gets 42","B can finish"],"B can now lock 125. There was a wait, but no cycle."]
+      ]}
+    },
+    refs:{"Lock conflicts":"troubleshoot-lock-conflicts"}
+  },
+  {
+    chapter:"Moving from MySQL",id:"compatibility",title:"Compatibility checks",question:"Can the bank keep its MySQL application?",
+    intro:"TiDB speaks the MySQL protocol, so the bank can use familiar clients and SQL. But a statement that runs successfully can still behave differently when two people use the database at once.",
+    setup:"For example, session A searches for IDs between 42 and 87 and finds none. Session B tries to open account 60. Both examples use the same indexed search at REPEATABLE READ. Only the database changes.",
+    lab:"Will B have to wait?",steps:["A checks","B tries to insert","A commits"],
+    columns:["Session A","What is locked?","Session B"],
+    modes:{
+      tidb:gapScan,
+      mysql:{label:"MySQL InnoDB",frames:[
+        [gapScan.frames[0][0],["No matches","Gap between 42 and 87","Ready"],"InnoDB protects the gap for this indexed range scan even though the search found no rows."],
+        [gapScan.frames[1][0],["Still active","Gap held by A","Waits"],"ID 60 falls inside the protected gap. B cannot finish the insert yet."],
+        [gapScan.frames[2][0],["Commits","Gap released","Inserts 60"],"B can now finish. In TiDB the same insert did not have to wait for A."]
+      ]}
+    },
+    refs:{"MySQL compatibility":"mysql-compatibility","Locking differences":"pessimistic-transaction"}
+  }
+];
+
+// A recording is a sequence of session/operation pairs, e.g. Ab = A begins, Br = B reads.
+const txActions={b:"Begin",r:"Read",u:"Update",l:"SELECT FOR UPDATE",c:"Commit",x:"Rollback"};
+const txValues={A:200,B:300};
+const txLimit=80;
+function txAllowed(session,op) {
+  return !session.wait && (op==="b" ? session.snapshot===null : session.snapshot!==null);
+}
+function plainVersion(state,id) {
+  const session=state.sessions[id];
+  if (session.snapshot===null || session.wait) return null;
+  return session.write ?? (state.isolation==="rc"?state.versions.at(-1):session.snapshot);
+}
+function txOperation(state,id,op) {
+  const session=state.sessions[id], latest=state.versions.at(-1);
+  if (op==="b") {
+    session.snapshot=latest;
+    return `Began at v${latest.number}`;
+  }
+  if (op==="r") {
+    state.read=plainVersion(state,id).value;
+    return `Read ${state.read}`;
+  }
+  if (op==="u" && state.mode==="optimistic") {
+    session.write={value:txValues[id]};
+    return `Kept ${session.write.value} privately without a lock`;
+  }
+  if (op==="u" || op==="l") {
+    if (state.owner && state.owner!==id) {
+      session.wait=op;
+      return `Blocked by ${state.owner}`;
+    }
+    state.owner=id;
+    if (op==="l") {
+      state.read=(session.write ?? latest).value;
+      return `Locked and read ${state.read}`;
+    }
+    session.write={value:txValues[id]};
+    return `Proposed ${session.write.value}`;
+  }
+  let result=op==="c"?"Committed":"Rolled back";
+  if (session.write && op==="c" && state.mode==="optimistic" && session.snapshot!==latest) {
+    result="Write conflict (9007). The row changed after this transaction began, so TiDB rolled it back";
+  } else if (session.write && op==="c") {
+    state.versions.push({number:latest.number+1,value:session.write.value});
+    result+=` ${session.write.value}`;
+  }
+  session.snapshot=null;
+  session.write=null;
+  if (state.owner===id) {
+    state.owner=null;
+    const other=id==="A"?"B":"A", waiting=state.sessions[other];
+    if (waiting.wait) {
+      const pending=waiting.wait;
+      waiting.wait=null;
+      result+=`. ${other} resumed: ${txOperation(state,other,pending)}`;
+    }
+  }
+  return result;
+}
+function replayTransactions(log,isolation,mode="pessimistic") {
+  if (log.length>2*txLimit || !/^(?:[AB][brulcx])*$/.test(log)) return null;
+  const idle=()=>({snapshot:null,write:null,wait:null});
+  const state={isolation,mode,sessions:{A:idle(),B:idle()},versions:[{number:1,value:100}],owner:null,results:[]};
+  for (let i=0;i<log.length;i+=2) {
+    const id=log[i], op=log[i+1];
+    if (!txAllowed(state.sessions[id],op) || (mode==="optimistic" && op==="l")) return null;
+    state.results.push(txOperation(state,id,op));
+  }
+  return state;
+}
+function compareTransactions(log,modes) {
+  const left=replayTransactions(log,"rr");
+  const right=modes?replayTransactions(log,"rr","optimistic"):replayTransactions(log,"rc");
+  if (!left || !right) return null;
+  // The pessimistic replay can block a session even when the optimistic one cannot.
+  // Gate shared actions on that stricter replay so switching modes always works.
+  const canAct=(id,op)=>log.length<2*txLimit && !(modes && op==="l") && txAllowed(left.sessions[id],op);
+  return {left,right,canAct};
+}
+function transactionRecording(lesson,log) {
+  if (log!==null && (lesson.id==="locks" || !log.includes("l")) && compareTransactions(log,lesson.id==="modes"))
+    return {log,step:log.length/2,invalid:false};
+  return {log:lesson.example,step:lesson.pause,invalid:log!==null};
+}
+</script>
+<script>
+const $id=id=>document.getElementById(id);
+let fund=lessons[0], fundMode, fundStep=0, fundAnswer=null, outage=0;
+let txLog="", txPosition=0, txIsolation="rr", txMode="pessimistic";
+function txLabel(id,op) {
+  return op==="u"?`Update to ${txValues[id]}`:txActions[op];
+}
+function renderTransactions(feedback="") {
+  const log=txLog.slice(0,txPosition*2);
+  const modes=fund.id==="modes";
+  const isolation=fund.id==="isolation";
+  const {left,right,canAct}=compareTransactions(log,modes);
+  const state=txMode==="optimistic" || txIsolation==="rc"?right:left;
+  const labels=modes?["Pessimistic","Optimistic"]:["REPEATABLE READ","READ COMMITTED"];
+  $id("isolationControl").hidden=modes;
+  $id("modeControl").hidden=!modes;
+  $id("txIsolation").value=txIsolation;
+  $id("txMode").value=txMode;
+  $id("txScope").textContent=isolation?
+    "Both sessions use the selected isolation level. Changing it replays the same statements from the beginning.":modes?
+    "Both sessions use REPEATABLE READ. Only actions that can run in both modes are enabled.":
+    "Both sessions use pessimistic transactions. A waiting statement resumes when the lock holder commits or rolls back.";
+  $id("txCompare").textContent=`Compare the same statements under both ${modes?"transaction modes":"isolation levels"}`;
+  const guide=txLog===fund.example && fund.guide[txPosition];
+  $id("txGuide").textContent=guide || (isolation?
+    "Read the balance in B, update it in A and commit A. Read again in B. Which version does B see?":modes?
+    "Each Update replaces the balance. Changing Transaction mode replays the same statements so you can compare when the writers encounter a conflict.":
+    "Read uses a snapshot. SELECT FOR UPDATE asks for the current row and locks it. Changing Isolation replays the statements from the start.");
+  $id("txPosition").textContent=`Step ${txPosition} of ${txLog.length/2}`;
+  $id("txPrev").disabled=$id("txRestart").disabled=txPosition===0;
+  $id("txNext").disabled=txPosition*2===txLog.length;
+  $id("txPrediction").hidden=true;
+  const message=$id("txMessage");
+  message.classList.toggle("wait",Object.values(state.sessions).some(s=>s.wait) || Boolean(state.results.at(-1)?.startsWith("Write conflict")));
+  message.textContent=feedback+(txPosition?`${log.at(-2)} · ${state.results.at(-1)}.`:"Row value: 100. Begin a transaction in A or B.");
+  if (txPosition===txLimit) message.textContent+=" End of recording. Reset to start a new example.";
+  for (const [id,session] of Object.entries(state.sessions)) {
+    const panel=$id(`tx${id}`);
+    panel.classList.toggle("wait",Boolean(session.wait));
+    panel.querySelector("strong").textContent=session.wait?`Waiting for ${state.owner}`:!session.snapshot?"Idle":
+      session.write?`Own write · ${session.write.value}`:txIsolation==="rr"?`Snapshot v${session.snapshot.number}`:"Fresh snapshot per read";
+    for (const b of panel.querySelectorAll("button")) {
+      b.hidden=fund.id!=="locks" && b.dataset.op==="l";
+      b.disabled=b.hidden || !canAct(id,b.dataset.op);
+    }
+    if (txMode==="optimistic" && left.sessions[id].wait)
+      message.textContent+=` Finish ${left.owner} first to keep both replays in sync. ${id} would be waiting in pessimistic mode.`;
+  }
+  $id("txLock").hidden=isolation;
+  $id("txLock").textContent=txMode==="optimistic"?"Check writes at commit":state.owner?`Lock held by ${state.owner}`:"No lock held";
+  const row=(version,label,status)=>{
+    const readers=Object.keys(state.sessions).filter(id=>plainVersion(state,id)===version);
+    return `<tr><th scope="row">${label}</th><td>${version.value}</td><td>${status}</td><td>${readers.join(", ") || "—"}</td></tr>`;
+  };
+  $id("txRows").innerHTML=state.versions.map(v=>row(v,`v${v.number}`,"Committed")).join("")+
+    Object.entries(state.sessions).map(([id,s])=>s.write?row(s.write,"Private",`Proposed by ${id}`):"").join("");
+  const rows=state.results.map((_,i)=>{
+    const id=log[2*i], op=log[2*i+1];
+    return `<tr${left.results[i]!==right.results[i]?' class="changed-value"':""}><th scope="row">${i+1}. ${id} · ${txLabel(id,op)}</th><td>${left.results[i]}</td><td>${right.results[i]}</td></tr>`;
+  });
+  $id("txHistory").innerHTML=rows.length?`<table class="demo-table"><thead><tr><th>Action</th><th>${labels[0]}</th><th>${labels[1]}</th></tr></thead><tbody>${rows.join("")}</tbody></table>`:"No statements yet.";
+  if (txPosition && left.results.at(-1)!==right.results.at(-1))
+    message.textContent+=state===left?` ${labels[1]}: ${right.results.at(-1)}.`:` ${labels[0]}: ${left.results.at(-1)}.`;
+}
+function changeTransaction(position,feedback="") {
+  txPosition=position;
+  renderTransactions(feedback);
+  saveRoute();
+}
+function actTransaction(id,op) {
+  const prefix=txLog.slice(0,txPosition*2), recorded=prefix+id+op;
+  const apply=(feedback="")=>{
+    if (!txLog.startsWith(recorded)) txLog=recorded;
+    changeTransaction(txPosition+1,feedback);
+  };
+  if (op!=="r" && op!=="l") return apply();
+  const simulation=replayTransactions(recorded,txIsolation,txMode);
+  const expected=simulation.sessions[id].wait?"Blocked":String(simulation.read);
+  const prompt=$id("txPrediction");
+  prompt.hidden=false;
+  prompt.innerHTML=`<strong>Predict ${id} · ${txLabel(id,op)}:</strong>`;
+  const choices=["100","200","300"];
+  if (op==="l") choices.push("Blocked");
+  for (const label of [...choices,"Reveal"]) {
+    const b=document.createElement("button");
+    b.className="btn";
+    b.textContent=label;
+    b.onclick=()=>{
+      apply(label==="Reveal"?"":label===expected?"Correct. ":"Not quite. ");
+      $id("txMessage").focus({preventScroll:true});
+    };
+    prompt.append(b);
+  }
+  prompt.querySelector("button").focus();
+}
+function buildTransactions() {
+  for (const id of Object.keys(txValues)) {
+    const panel=document.createElement("section");
+    panel.id=`tx${id}`;
+    panel.setAttribute("aria-label",`Transaction ${id}`);
+    panel.innerHTML=`<div class="tx-head"><h3>Transaction ${id}</h3><strong></strong></div><div class="tx-controls"></div>`;
+    for (const op of Object.keys(txActions)) {
+      const b=document.createElement("button");
+      b.className="btn";
+      b.dataset.op=op;
+      b.textContent=txLabel(id,op);
+      b.onclick=()=>actTransaction(id,op);
+      panel.lastElementChild.append(b);
+    }
+    $id("txPair").append(panel);
+  }
+  $id("txIsolation").onchange=e=>{txIsolation=e.target.value;changeTransaction(txPosition);};
+  $id("txMode").onchange=e=>{txMode=e.target.value;changeTransaction(txPosition);};
+  $id("txExample").onclick=()=>{txLog=fund.example;changeTransaction(fund.pause);};
+  $id("txRestart").onclick=()=>changeTransaction(0);
+  $id("txPrev").onclick=()=>changeTransaction(txPosition-1);
+  $id("txNext").onclick=()=>changeTransaction(txPosition+1);
+  $id("txReset").onclick=()=>{txLog="";changeTransaction(0);};
+  $id("txLogPanel").ontoggle=()=>{if (fund.example) saveRoute();};
+}
+
+function showTable(columns,rows) {
+  const table=document.createElement("table");
+  table.className="demo-table";
+  const header=table.createTHead().insertRow();
+  for (const label of columns) {
+    const th=document.createElement("th");
+    th.scope="col";
+    th.textContent=label;
+    header.append(th);
+  }
+  const body=table.createTBody();
+  for (const values of rows) {
+    const row=body.insertRow();
+    for (const cell of values) row.insertCell().textContent=cell;
+  }
+  return table;
+}
+function actionButton(label,action) {
+  const b=document.createElement("button");
+  b.textContent=label;
+  b.onclick=action;
+  return b;
+}
+function renderCluster() {
+  const q=queries[fundMode], available=outage<2;
+  $id("outage").value=String(outage);
+  $id("exampleSql").textContent=q.sql;
+  $id("clientText").textContent=fundStep===3?(available?q.result:"No result"):"MySQL protocol";
+  $id("planText").textContent=q.plan;
+  $id("client").classList.toggle("active",fundStep===3);
+  $id("planner").classList.toggle("active",fundStep===0 || fundStep===3);
+  $id("pd").classList.toggle("active",fundStep===1);
+  document.querySelector(".storage").classList.toggle("active",fundStep===2);
+  $id("dataLink").textContent=`TiDB ↕ TiKV · ${q.targets.join(fundMode==="range"?" + ":" → ")}`;
+  $id("replicas").innerHTML=regions.map(region=>{
+    const routed=q.targets.includes(region.id);
+    const leader=region.leader<=outage?3:region.leader;
+    const copies=[1,2,3].map(store=>{
+      if (store<=outage) return '<td class="down">Offline</td>';
+      if (!available) return '<td class="down">No quorum</td>';
+      if (leader!==store) return "<td>Follower</td>";
+      return `<td class="leader">${leader!==region.leader?"New leader":"Leader"}</td>`;
+    });
+    return `<tr class="${routed?"routed":""}"><th scope="row">${region.id}${routed?" · target":""}<small>${region.range}</small></th>${copies.join("")}</tr>`;
+  }).join("");
+  const status=[
+    "The copies use a protocol called Raft to agree on changes. Here two of the three copies must agree. That majority is called a quorum.",
+    "Two copies remain in each Region, enough for a majority. In Region A they elect Store 3 as the new leader. Requests may need to retry during the election.",
+    "Each Region needs two votes but has just one copy online. It cannot elect a leader or accept writes. The reads shown here also need a leader."
+  ];
+  $id("clusterStatus").textContent=status[outage];
+  const route=q.targets.map(id=>`Region ${id}`).join(" + ");
+  const routing=fundMode==="update"?
+    "TiDB locates Region A using its copy of the map or by asking PD. The update goes to that Region’s leader.":
+    fundMode==="index"?
+      "TiDB starts with the city index in C. The matching IDs tell it which records to fetch in A and B.":
+      `The map points to ${route}. TiDB uses the map to find the store leading each range it needs.`;
+  const notes=[q.prepare,routing,q.execute,q.finish];
+  if (!available && fundStep>=2) return fundStep===2?
+    "TiDB knows where the keys are, but no Region has the two votes needed to elect a leader. The request may retry until it times out.":
+    "The application gets no result. Bringing a second store online would restore a majority. The SQL server and PD are both still running.";
+  return notes[fundStep];
+}
+
+function renderHotspots(frame) {
+  const count=[100,250,500,1000][fundStep];
+  const total=count.toLocaleString("en-US");
+  const records=[0,0,0,0], sequential=fundMode==="sequential", indexed=fundMode==="indexed";
+  for (let i=0;i<count;i++) {
+    const id=sequential?3001+i:(i%4)*1000+Math.floor(i/4)+1;
+    records[Math.floor((id-1)/1000)]++;
+  }
+  $id("exampleSql").textContent=(sequential?"First four account IDs: 3001, 3002, 3003, 3004":"First four account IDs: 1, 1001, 2001, 3001")+
+    (indexed?"\nThe time index also lists each account by opening time (created_at), then ID.":"");
+  function distribution(title,ranges,values) {
+    const table=showTable(ranges,[values]);
+    table.createCaption().textContent=title;
+    values.forEach((value,i)=>{
+      const cell=table.tBodies[0].rows[0].cells[i];
+      const bar=document.createElement("span"), fill=document.createElement("span");
+      bar.className=value===count?"distribution hot":"distribution";
+      fill.style.width=`${100*value/count}%`;
+      bar.append(fill);
+      cell.append(bar);
+    });
+    frame.append(table);
+  }
+  distribution(`${total} account rows by ID range`,["1–1000","1001–2000","2001–3000","3001–4000"],records);
+  if (indexed) distribution(`${total} index entries by opening time`,["Oldest","Older","Recent","Newest"],[0,0,0,count]);
+  if (sequential) return `The IDs run from 3001 to ${3000+count}. All ${total} rows go to the last Region. How many would go there if the bank assigned one ID from each range in turn?`;
+  if (indexed) return `Each account adds a row and an index entry. The rows spread out, but all ${total} accounts opened recently. Their index entries go to the same time range because the index sorts by opening time first.`;
+  return `The bank cycles through the four ranges. The last Region now gets ${records[3]} of ${total} rows. All four leaders can work at once. What if the bank also keeps a list ordered by opening time?`;
+}
+
+function renderPlan(frame) {
+  const plan=fund.modes[fundMode];
+  $id("exampleSql").textContent=`EXPLAIN ANALYZE ${plan.sql}`;
+  const rows=plan.operators.map(({operator,task,estRows,actRows})=>[operator,task,estRows,actRows]);
+  const table=showTable(["Operator","Task","estRows","actRows"],rows);
+  table.classList.add("plan-tree");
+  plan.operators.forEach(({highlight},i)=>{
+    if (highlight.includes(fundStep)) table.tBodies[0].rows[i].className="changed-value";
+  });
+  frame.append(table);
+  return plan.notes[fundStep];
+}
+
+function renderTime(frame) {
+  const shared=fundMode==="shared";
+  const commit=20, first=18, second=shared?first:25, repeat=26;
+  const rows=accounts.filter(a=>a.id===42 || a.id===125);
+  const balance=(i,t)=>rows[i].balance+(t>=commit?(i===0?-20:20):0);
+  const now=[first,commit,25,repeat][fundStep];
+  const reads=fundStep===3?[repeat,repeat]:[first,fundStep>=2?second:null];
+  const mixed=reads[0]<commit && reads[1]>=commit;
+  const sum=`SELECT SUM(balance) FROM accounts WHERE id IN (42, 125);`;
+  $id("exampleSql").textContent=shared || fundStep===3?sum:
+    "SELECT balance FROM accounts WHERE id = 42;\nSELECT balance FROM accounts WHERE id = 125;  -- separate autocommit statement";
+  const table=showTable(fund.columns,rows.map((row,i)=>[
+    `${regions[i].id} · ${row.id}`, balance(i,now), reads[i] ?? "Pending",
+    reads[i]===null?"—":balance(i,reads[i])
+  ]));
+  if (fundStep===0 || fundStep===2) table.tBodies[0].rows[fundStep===0?0:1].className="changed-value";
+  const total=document.createElement("div");
+  total.className="snapshot-total";
+  const result=document.createElement("output");
+  const a=balance(0,reads[0]), b=reads[1]===null?null:balance(1,reads[1]);
+  result.textContent=b===null?`${a} + …`:`${a} + ${b} = ${a+b}`;
+  result.classList.toggle("mixed",mixed);
+  total.append(result,b===null?"Waiting for Region B":mixed?"Mixed snapshots · 20 too high":"Consistent snapshot · total preserved");
+  frame.append(table,total);
+  return [
+    `At timestamp 18, Region A returns 100. The transfer started at 14 but has not committed. ${shared?"The SUM query will use 18 for both Regions.":"The next SELECT will get its own snapshot."}`,
+    "At timestamp 20, the debit and credit commit together. New readers see 80 and 60. The value already read from Region A is still 100.",
+    shared?"The request reaches Region B at 25 but uses the query’s original read timestamp, 18. Region B returns the old 40, even though its latest balance is 60.":
+      "The second SELECT starts at 25 and sees the new 60. The reader counted the transferred 20 twice. A shared snapshot would put both reads on the same side of the transfer.",
+    `A new SUM at 26 sees both changes. ${shared?"The earlier sum also returned 140, using the two older versions.":"The earlier pair of SELECTs produced 160, a total that never existed in committed data."}`
+  ][fundStep];
+}
+
+// The physical part is shared by the first two allocations. Use BigInt throughout the packed value.
+const allocations=[
+  {event:"A begins",ms:10,skew:6,logical:4,why:"A begins first. Its client clock is fast, so the local reading is later than B’s eventual commit reading."},
+  {event:"B begins",ms:10,skew:-4,logical:5,why:"B starts in the same physical millisecond as A. The higher logical counter puts B second, despite its slower client clock."},
+  {event:"B commits",ms:13,skew:-4,logical:1,why:"B commits first. Its commit timestamp is larger than both start timestamps even though its local clock says +9 ms."},
+  {event:"A commits",ms:18,skew:6,logical:1,why:"A has the earlier start timestamp and the later commit timestamp. Its changes become visible after B’s."}
+];
+function showAllocation(index) {
+  const {ms,logical,why}=allocations[index];
+  const physical=BigInt(Date.UTC(2026,0,1)+ms);
+  const packed=(physical<<18n) | BigInt(logical);
+  Array.from($id("clockExamples").tBodies[0].rows).forEach((row,i)=>{
+    row.classList.toggle("changed-value",index===i);
+    row.querySelector("button").setAttribute("aria-pressed",String(index===i));
+  });
+  $id("physical").textContent=`${physical} ms`;
+  $id("logical").textContent=String(logical);
+  $id("packedTime").textContent=`TSO = (${physical} × 2¹⁸) + ${logical}\n    = ${packed}`;
+  $id("allocationNote").textContent=why;
+}
+for (const [i,item] of allocations.entries()) {
+  const row=$id("clockExamples").tBodies[0].insertRow();
+  const header=document.createElement("th");
+  header.scope="row";
+  header.append(actionButton(item.event,()=>{
+    showAllocation(i);
+    const params=new URLSearchParams(location.hash.slice(1));
+    params.set("section","3");
+    params.set("allocation",String(i));
+    history.replaceState(null,"","#"+params);
+  }));
+  row.append(header);
+  row.insertCell().textContent=`+${item.ms+item.skew} ms`;
+  row.insertCell().textContent=`+${item.ms} ms`;
+  row.insertCell().textContent=String(item.logical);
+}
+
+function renderQuiz(frame) {
+  const question=fund.quiz[fundStep];
+  const heading=document.createElement("h3");
+  heading.textContent=question.question;
+  const buttons=document.createElement("div");
+  buttons.className="fund-controls";
+  const result=document.createElement("div");
+  const options=fund.options;
+  function answer(i) {
+    fundAnswer=i;
+    Array.from(buttons.children).forEach((b,n)=>b.setAttribute("aria-pressed",String(n===i)));
+    if (i===null) return;
+    const correct=options[i][0]===question.answer;
+    result.className=correct?"fund-result":"fund-result wait";
+    const answerLabel=options.find(([key])=>key===question.answer)[1];
+    result.textContent=(correct?"Correct. ":`Answer: ${answerLabel}. `)+question.why;
+  }
+  options.forEach(([,label],i)=>buttons.append(actionButton(label,()=>{answer(i); saveRoute();})));
+  frame.append(heading,buttons,result);
+  answer(fundAnswer);
+}
+function renderFrame() {
+  const frame=$id("fundFrame");
+  frame.replaceChildren();
+  $id("fundCounter").textContent=`Step ${fundStep+1} of ${fund.steps.length}`;
+  $id("fundBack").disabled=fundStep===0;
+  $id("fundAdvance").disabled=fundStep===fund.steps.length-1;
+  Array.from($id("fundRoute").children).forEach((b,i)=>{
+    if (i===fundStep) b.setAttribute("aria-current","step");
+    else b.removeAttribute("aria-current");
+    b.classList.toggle("past",i<fundStep);
+  });
+  for (const b of $id("fundModes").children) b.setAttribute("aria-pressed",String(b.dataset.key===fundMode));
+  $id("exampleSql").hidden=Boolean(fund.quiz);
+  if (fund.quiz) return renderQuiz(frame);
+  const note=document.createElement("div");
+  note.className="fund-result";
+  if (fund.id==="architecture") {
+    note.textContent=renderCluster();
+    note.classList.toggle("wait",outage===2 && fundStep>=2);
+  } else if (fund.id==="hotspots") {
+    note.textContent=renderHotspots(frame);
+  } else if (fund.id==="plans") {
+    note.textContent=renderPlan(frame);
+  } else if (fund.id==="time") {
+    note.textContent=renderTime(frame);
+    note.classList.toggle("wait",fundMode==="separate" && fundStep===2);
+  } else if (fund.snapshots) {
+    const t=fund.snapshots[fundStep];
+    const visible=fund.versions.findLast(v=>v.commit<=t);
+    $id("exampleSql").textContent=`SELECT balance FROM accounts WHERE id = 42;  -- snapshot at ${t}`;
+    const table=showTable(fund.columns,fund.versions.map((v,i)=>[
+      `v${i+1} · ${v.value}`,`${v.start} → ${v.commit}`,
+      v===visible?"Visible":t<v.start?"Not started":t<v.commit?"Not committed":"Superseded"]));
+    table.tBodies[0].rows[fund.versions.indexOf(visible)].className="changed-value";
+    frame.append(table);
+    note.textContent=`At ${t}, the reader sees ${visible.value}. The most recent visible commit is ${visible.commit}. `+
+      (fund.versions.some(v=>v.start<=t && t<v.commit)?"The next writer has started but has not committed.":"A later commit cannot change this snapshot.");
+  } else {
+    const [sql,cells,explanation,warning=false]=fund.modes[fundMode].frames[fundStep];
+    $id("exampleSql").textContent=sql;
+    frame.append(showTable(fund.columns,[cells]));
+    note.textContent=explanation;
+    note.classList.toggle("wait",warning);
+  }
+  linkTerms(note);
+  frame.append(note);
+}
+function showTopic() {
+  const index=lessons.indexOf(fund);
+  document.title=`${fund.title} · TiDB fundamentals`;
+  for (const a of $id("topics").querySelectorAll("a")) {
+    if (a.dataset.id!==fund.id) {
+      a.removeAttribute("aria-current");
+      continue;
+    }
+    a.setAttribute("aria-current","page");
+    const sidebar=a.closest("aside");
+    if (a.offsetTop<sidebar.scrollTop || a.offsetTop+a.offsetHeight>sidebar.scrollTop+sidebar.clientHeight)
+      sidebar.scrollTop=a.offsetTop-sidebar.clientHeight/2;
+  }
+  $id("fundPicker").value=fund.id;
+  $id("fundNumber").textContent=`${index+1} / ${lessons.length}  ·  ${fund.title}`;
+  $id("fundQuestion").textContent=fund.question;
+  $id("fundIntro").textContent=fund.intro;
+  $id("fundSetup").textContent=fund.setup;
+  $id("fundPrev").disabled=index===0;
+  $id("fundNext").disabled=index===lessons.length-1;
+  $id("accountLookup").hidden=fund.id!=="architecture";
+  $id("whySummary").hidden=fund.id!=="why";
+  $id("fundLab").hidden=!fund.lab;
+  $id("txLab").hidden=!fund.example;
+  $id("jump").hidden=!fund.lab && !fund.example && $id("whySummary").hidden;
+  $id("cluster").hidden=fund.id!=="architecture";
+  if (fund.example) renderTransactions();
+  else if (fund.lab) {
+    $id("labTitle").textContent=fund.lab;
+    $id("labCaption").hidden=!fund.caption;
+    $id("labCaption").textContent=fund.caption ?? "";
+    const modes=Object.entries(fund.modes ?? {});
+    $id("fundModes").hidden=modes.length<2;
+    $id("fundModes").replaceChildren(...modes.map(([key,mode])=>{
+      const b=actionButton(mode.label,()=>{fundMode=key;renderFrame();saveRoute();});
+      b.dataset.key=key;
+      return b;
+    }));
+    $id("fundRoute").replaceChildren(...fund.steps.map((step,i)=>actionButton(`${i+1}. ${step}`,()=>goToStep(i))));
+    renderFrame();
+  }
+  for (const article of $id("reading").children) article.hidden=article.id!==fund.id;
+  $id("references").innerHTML='<h3>TiDB documentation</h3>'+Object.entries(fund.refs).map(([title,path])=>
+    `<a href="https://docs.pingcap.com/tidb/v8.5/${path}/" target="_blank" rel="noopener noreferrer">${title} ↗</a>`).join("");
+  linkTerms($id("fundIntro"));
+  linkTerms($id("fundSetup"));
+  linkTerms($id("fundQuestion"));
+}
+function goToStep(i) {
+  fundStep=i;
+  fundAnswer=null;
+  renderFrame();
+  saveRoute();
+}
+function saveRoute() {
+  const params=new URLSearchParams({lesson:fund.id});
+  if (fund.example) {
+    if (fund.id==="modes") params.set("mode",txMode);
+    else params.set("isolation",txIsolation);
+    params.set("log",txLog);
+    params.set("step",txPosition);
+    if ($id("txLogPanel").open) params.set("compare","open");
+  } else {
+    if (fundMode) params.set("variant",fundMode);
+    params.set("step",fundStep);
+    if (fundAnswer!==null) params.set("answer",fundAnswer);
+    if (fund.id==="architecture" && outage) params.set("offline",outage);
+  }
+  history.replaceState(null,"","#"+params);
+}
+// Older shared links use the original lesson and numbered section.
+const movedSections={
+  "why:3":"compatibility&section=2",
+  "architecture:4":"plans&section=3",
+  "transactions:4":"transactions&section=3",
+  "time:4":"time&section=3&allocation=1",
+  "mvcc:2":"cursor",
+  "mvcc:3":"mvcc&section=1",
+  "modes:3":"compatibility&section=2",
+  "locks:2":"cas",
+  "locks:3":"deadlocks"
+};
+function restoreTopic() {
+  const params=new URLSearchParams(location.hash.slice(1));
+  const original=params.get("lesson");
+  if (original==="architecture" && params.get("offline")==="3")
+    return location.replace("#lesson=troubleshooting&section=3");
+  if (original==="gaps" && params.get("variant")==="mysql") {
+    params.set("lesson","compatibility");
+    return location.replace("#"+params);
+  }
+  if (original==="isolation" && params.get("log")?.includes("l") && compareTransactions(params.get("log"),false)) {
+    params.set("lesson","locks");
+    return location.replace("#"+params);
+  }
+  const moved=movedSections[`${original}:${params.get("section")}`];
+  if (moved) return location.replace("#lesson="+moved);
+  let invalid=false;
+  function pick(name,valid,fallback) {
+    if (!params.has(name)) return fallback;
+    const value=params.get(name);
+    if (valid.includes(value)) return value;
+    invalid=true;
+    return fallback;
+  }
+  const id=pick("lesson",lessons.map(l=>l.id),lessons[0].id);
+  fund=lessons.find(l=>l.id===id);
+  $id("help").close();
+  if (fund.example) {
+    const modes=id==="modes";
+    txMode=modes?pick("mode",["pessimistic","optimistic"],"pessimistic"):"pessimistic";
+    txIsolation=modes?"rr":pick("isolation",["rr","rc"],"rr");
+    const recording=transactionRecording(fund,params.get("log"));
+    txLog=recording.log;
+    if (recording.invalid) invalid=true;
+    const positions=Array.from({length:txLog.length/2+1},(_,i)=>String(i));
+    txPosition=Number(pick("step",positions,recording.step));
+    $id("txLogPanel").open=pick("compare",["open"],"")==="open";
+  } else if (fund.lab) {
+    const keys=Object.keys(fund.modes ?? {});
+    fundMode=pick("variant",keys,keys[0]);
+    fundStep=Number(pick("step",fund.steps.map((_,i)=>String(i)),0));
+    if (fund.id==="time") {
+      $id("clockDetails").open=params.has("allocation");
+      showAllocation(Number(pick("allocation",allocations.map((_,i)=>String(i)),1)));
+    }
+    fundAnswer=fund.quiz && params.has("answer")?Number(pick("answer",fund.options.map((_,i)=>String(i)),"0")):null;
+    outage=Number(pick("offline",fund.id==="architecture"?["0","1","2"]:[],0));
+  }
+  const headings=Array.from($id(id).querySelectorAll("h2"));
+  const section=pick("section",headings.map((_,i)=>String(i+1)),null);
+  $id("invalid").hidden=!invalid;
+  showTopic();
+  if (section) jumpTo(headings[Number(section)-1]);
+  else {
+    window.scrollTo(0,0);
+    if (document.activeElement!==document.body) $id("fundQuestion").focus({preventScroll:true});
+  }
+}
+function goToTopic(id) {
+  location.hash=`lesson=${id}`;
+}
+let topicGroup;
+for (const [i,lesson] of lessons.entries()) {
+  if (lesson.chapter) {
+    const heading=document.createElement("div");
+    heading.className="eyebrow";
+    heading.textContent=lesson.chapter;
+    $id("topics").append(heading);
+    topicGroup=document.createElement("optgroup");
+    topicGroup.label=lesson.chapter;
+    $id("fundPicker").append(topicGroup);
+  }
+  const a=document.createElement("a");
+  a.href=`#lesson=${lesson.id}`;
+  a.dataset.id=lesson.id;
+  a.innerHTML=`<span>${String(i+1).padStart(2,"0")}</span>${lesson.title}`;
+  $id("topics").append(a);
+  topicGroup.append(new Option(`${i+1}. ${lesson.title}`,lesson.id));
+}
+$id("fundPicker").onchange=e=>goToTopic(e.target.value);
+$id("fundPrev").onclick=()=>goToTopic(lessons[lessons.indexOf(fund)-1].id);
+$id("fundNext").onclick=()=>goToTopic(lessons[lessons.indexOf(fund)+1].id);
+$id("fundBack").onclick=()=>goToStep(fundStep-1);
+$id("fundAdvance").onclick=()=>goToStep(fundStep+1);
+$id("fundReset").onclick=()=>{outage=0;goToStep(0);};
+$id("outage").onchange=e=>{outage=Number(e.target.value);renderFrame();saveRoute();};
+window.addEventListener("hashchange",restoreTopic);
+
+const definitions={
+  "TiDB server":"The part of TiDB that accepts SQL from a client, decides how to run it and asks storage servers for the data. It also coordinates transactions.",
+  "TiKV":"The storage system that keeps table rows and index entries in key order. It divides them into ranges and keeps copies on different servers.",
+  "PD":"Placement Driver. It tracks where Regions live, manages where copies go and supplies ordered timestamps. It does not carry account data between servers.",
+  "TSO":"Timestamp oracle. PD allocates cluster-wide ordered timestamps with a physical millisecond and a logical counter. Transactions can commit in a different order from the one in which they began.",
+  "start_ts":"The transaction’s start timestamp. TiDB uses it for the initial snapshot and for ordinary reads under REPEATABLE READ.",
+  "read_ts":"The cutoff for a snapshot read. A single ordinary query uses the same cutoff across its storage tasks, even if they run at different times.",
+  "read timestamp":"The snapshot cutoff shared by all Regions in one ordinary read. Each key contributes its newest committed version at or before that cutoff, plus the transaction sees its own writes.",
+  "commit_ts":"The commit timestamp of a successful transaction. Its changes are visible together to snapshots at or after that timestamp.",
+  "commit timestamp":"The point in the database’s ordering at which a transaction’s writes become visible together to new snapshots.",
+  "Region":"One continuous range of storage keys. Each Region has its own copies and leader. One server can hold copies of many Regions.",
+  "Raft":"The protocol that keeps copies of a Region in agreement. The copies elect a leader and a majority must agree on the changes in order.",
+  "TiFlash":"An optional copy of the data organized by column for reports. It catches up with changes from TiKV without voting on them.",
+  "HTAP":"Hybrid transactional and analytical processing. One database can serve application transactions and analytical queries.",
+  "hotspot":"One key or range receives a disproportionate share of traffic. It can belong to a table or an index.",
+  "quorum":"The minimum votes needed for a decision. In a three-voter Raft group two votes form a majority.",
+  "RPC":"Remote procedure call: a request to another process, often over a network. One SQL statement can involve many such requests.",
+  "primary key":"A column or set of columns that uniquely identifies each row and cannot be null. The bank uses the account ID. With a clustered primary key, TiDB also uses it to store the row.",
+  "secondary index":"A separate sorted list that helps locate rows by other columns. For example, the city index lists the account IDs in each city.",
+  "MVCC":"Multi-version concurrency control. A snapshot can select an older committed version while newer versions exist.",
+  "safe point":"The lower bound of snapshots that garbage collection must preserve. Older snapshots may no longer be readable.",
+  "write skew":"Concurrent transactions check the same rule but change different rows. Each check passes and the combined result breaks the rule.",
+  "serializability":"Committed transactions have the same effect as running them one at a time in some order.",
+  "snapshot isolation":"Ordinary reads share a transaction snapshot plus the transaction’s own writes. This does not guarantee that all decisions behave as if made one at a time.",
+  "snapshot":"A view of committed data at a particular point in time. A later commit does not change an earlier snapshot. A transaction can also see its own unfinished changes.",
+  "optimistic":"The writer keeps its changes private and checks for conflicts at commit. If someone else changed the same row, the transaction can fail.",
+  "pessimistic":"A writer locks rows as it changes them. Another writer that needs the same row may have to wait until the first transaction ends.",
+  "READ COMMITTED":"For pessimistic transactions, ordinary reads take a fresh statement snapshot and also see earlier writes in their own transaction.",
+  "REPEATABLE READ":"TiDB ordinary reads use the transaction’s starting snapshot plus its own writes. In pessimistic transactions, locking reads use current data.",
+  "FOR UPDATE":"In an explicit pessimistic transaction, this reads current data and normally waits for conflicting locks. Autocommit cannot keep a lock for the next statement.",
+  "gap locks":"Locks protecting an index interval from new inserts. TiDB does not use InnoDB-style gap locking.",
+  "CAS":"Compare-and-set. A conditional statement checks the expected state as part of a write, avoiding a separate unprotected read and write.",
+  "2PC":"Two-phase commit. TiDB first prepares the changes, then records a single decision for all the keys in a transaction. Raft handles agreement among copies of each Region.",
+  "covering index":"An index that contains everything a particular query needs. For example, the city index can return IDs for Lima without fetching the account rows.",
+  "idempotent":"Repeating the same operation has the same business effect as applying it once.",
+  "RU/s":"Request units per second, a rate of resource consumption rather than a count of SQL queries."
+};
+function showHelp(title,content) {
+  $id("helpTitle").textContent=title;
+  $id("helpContent").replaceChildren(...content);
+  $id("help").showModal();
+  $id("help").scrollTop=0;
+}
+function jumpTo(heading,expandDetails=true) {
+  for (let next=heading.nextElementSibling;next && next.tagName!=="H2";next=next.nextElementSibling)
+    if (expandDetails && next.tagName==="DETAILS") next.open=true;
+  heading.tabIndex=-1;
+  heading.focus({preventScroll:true});
+  heading.scrollIntoView({block:"start"});
+}
+$id("jump").onclick=()=>jumpTo($id(fund.id).querySelector("h2"),false);
+$id("find").onclick=()=>{
+  const search=document.createElement("input");
+  search.id="search";
+  search.type="search";
+  search.placeholder="Try index, deadlock, Raft or MVCC…";
+  search.setAttribute("aria-label","Search topics and examples");
+  const matches=document.createElement("div");
+  matches.id="matches";
+  matches.setAttribute("aria-live","polite");
+  function find() {
+    const query=search.value.trim().toLowerCase();
+    matches.replaceChildren();
+    for (const lesson of lessons) {
+      const headings=$id(lesson.id).querySelectorAll("h2");
+      headings.forEach((h,i)=>{
+        let text=h.textContent;
+        for (let next=h.nextElementSibling;next && next.tagName!=="H2";next=next.nextElementSibling)
+          text+=" "+next.textContent;
+        if (!`${lesson.title} ${text}`.toLowerCase().includes(query)) return;
+        const link=document.createElement("a");
+        link.href=`#lesson=${lesson.id}&section=${i+1}`;
+        const topic=document.createElement("small");
+        topic.textContent=lesson.title;
+        link.append(topic,h.textContent);
+        link.onclick=()=>{
+          $id("help").close();
+          if (location.hash===link.hash) jumpTo(h);
+        };
+        matches.append(link);
+      });
+    }
+    if (!matches.children.length) matches.textContent="No matching sections. Try a shorter phrase or open the glossary.";
+  }
+  search.oninput=find;
+  find();
+  showHelp("Find in the reference",[search,matches]);
+  search.focus();
+};
+function linkTerms(root) {
+  const keys=Object.keys(definitions);
+  const pattern=new RegExp(`\\b(${keys.join("|")})\\b`,"gi");
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  const nodes=[];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    if (node.parentElement.closest("button,a,select,summary,pre,code")) continue;
+    const parts=node.data.split(pattern);
+    if (parts.length<2) continue;
+    node.replaceWith(...parts.map((part,i)=>{
+      if (i%2===0) return part;
+      const term=keys.find(key=>key.toLowerCase()===part.toLowerCase());
+      const b=actionButton(part,()=>showHelp(term,[definitions[term]]));
+      b.className="term";
+      b.setAttribute("aria-haspopup","dialog");
+      b.setAttribute("aria-label",`Explain ${part}`);
+      return b;
+    }));
+  }
+}
+$id("sample").onclick=()=>{
+  const sql=document.createElement("pre");
+  sql.textContent=sampleSQL;
+  showHelp("Sample data",["The bank stores one row per account. Balances are in whole dollars. Each example starts fresh, and the write hotspot example uses a separate import table. This page never sends SQL to a server.",
+    showTable(["ID","City","Balance"],accounts.map(a=>[a.id,a.city,a.balance])),sql]);
+};
+$id("terms").onclick=()=>{
+  const list=document.createElement("dl");
+  for (const [name,meaning] of Object.entries(definitions)) {
+    const dt=document.createElement("dt"), dd=document.createElement("dd");
+    dt.textContent=name;
+    dd.textContent=meaning;
+    list.append(dt,dd);
+  }
+  showHelp("Glossary",[list]);
+};
+$id("closeHelp").onclick=()=>$id("help").close();
+$id("themeSelect").value = themePreference;
+$id("themeSelect").onchange = e => {
+  themePreference = e.target.value;
+  applyTheme();
+  try {
+    if (themePreference === "system") localStorage.removeItem(themeKey);
+    else localStorage.setItem(themeKey, themePreference);
+  } catch (error) {
+    console.warn("Could not save the reference theme; it will apply only to this page.", error);
+  }
+};
+buildTransactions();
+linkTerms($id("reading"));
+linkTerms($id("cluster"));
+restoreTopic();
+</script>
+</body>
+</html>

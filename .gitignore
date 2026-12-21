@@ -1,0 +1,15 @@
+# Dependencies and build output (none are used today)
+node_modules/
+dist/
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Local environment and logs
+.env
+.env.*
+*.log
