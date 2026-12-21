@@ -1,8 +1,8 @@
 # TiDB fundamentals · Nano Banana diagram prompts
 
-**24 independent prompts.** Each fenced block is the entire prompt for one image. Copy just that block into a new generation. Prompt IDs stay stable as the course evolves. Follow the placement notes: 01B now belongs in lesson 18, 06B in 19, and 11 in 22.
+**25 independent prompts.** Each fenced block is the entire prompt for one image. Copy just that block into a new generation. Prompt IDs stay stable as the course evolves. Follow the placement notes: 01B now belongs in lesson 18, 06B in 19, and 11 in 22.
 
-**Generated in `images/` (24 of 24):** All diagrams (01A–17).
+**Generated in `images/` (25 of 25):** All diagrams (01A–17, including 01D).
 
 ## Generate these eight first
 
@@ -94,6 +94,37 @@ Do not imply that the transfer waited, failed or reversed. Do not add jargon, SQ
 ```
 
 **Check:** Only one actual report read. This is different from lesson 07, where the reader checks twice.
+
+### 01D · MySQL vs. TiDB
+
+**Place:** Top of Lesson 01 (`#whySummary`), directly above the opening comparison table. **Purpose:** Show the structural difference between a single MySQL primary and TiDB's separated SQL and storage layers before discussing parallel writes.
+
+```text
+Draw one 16:9 teaching diagram for a beginner titled “Same SQL, different architecture underneath”.
+White background, flat Lucidchart-style vector, bold navy Helvetica, large labels, generous space.
+Use blue for SQL requests and metadata, teal for storage holding account data, and pale gray for server outlines.
+No gradient, shadow, 3D icons, or decoration.
+
+Create two equally sized side-by-side panels.
+Left heading: “MySQL · one primary”.
+At the top put “Bank application”. Below it draw one solid downward blue arrow labeled “SQL” into one tall box labeled “Single server”.
+Inside that box stack two rounded sections: “SQL engine” on top, and “All accounts · 42, 87, 125” on the bottom.
+Caption at bottom of left panel: “SQL and storage share one machine”.
+
+Right heading: “TiDB · split SQL and storage”.
+At the top put “Bank application”. Below it draw one solid downward blue arrow labeled “SQL” into “TiDB server”.
+Inside “TiDB server” show the small label “SQL only · no rows”.
+Below “TiDB server” place two side-by-side teal storage boxes:
+“TiKV · 42, 87” on the left and “TiKV · 125” on the right.
+Connect “TiDB server” down to both TiKV boxes with two solid teal arrows.
+To the right of “TiDB server”, off the main path, place a pale blue box “PD” with “Map of ranges” connected to “TiDB server” with a short dashed blue horizontal line.
+Caption at bottom of right panel: “SQL scales separately from storage”.
+
+Do not introduce Raft, replicas, MVCC, timestamps, Regions, or TiFlash. Never route account data through PD.
+Use only the quoted wording and IDs.
+```
+
+**Check:** Left panel keeps SQL and all three accounts on one server. Right panel separates stateless TiDB SQL from two TiKV storage boxes, with PD off the data path as a dashed map connection.
 
 ## 02 · Architecture and Raft
 

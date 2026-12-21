@@ -305,6 +305,11 @@ systemDark.addEventListener("change", applyTheme);
          alt="When TiDB needs a fresh map, PD directs it to Region A. TiDB reads account 42 from TiKV and returns the $100 balance to the bank." />
   </a>
   <section class="fund-lab" id="whySummary" aria-label="When to distribute a workload" hidden>
+    <p><strong>MySQL</strong> runs SQL and stores every row on one primary server. Replicas help with reads, not write capacity or total table size. <strong>TiDB</strong> speaks the MySQL protocol, but separates SQL from storage: stateless TiDB servers run queries while TiKV stores ranges of the table across multiple servers, and PD tracks where each range lives.</p>
+    <a class="lesson-diagram" href="images/tidb-01d-mysql-vs-tidb.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
+      <img src="images/tidb-01d-mysql-vs-tidb.jpeg" width="2720" height="1530" loading="lazy"
+           alt="MySQL runs SQL and stores accounts 42, 87 and 125 on a single primary server. TiDB separates a stateless SQL server from multiple TiKV storage boxes, with PD keeping the map of ranges off the data path." />
+    </a>
     <table class="demo-table">
       <thead><tr><th>What has changed?</th><th>Would more servers help?</th></tr></thead>
       <tbody>
