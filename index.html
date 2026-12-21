@@ -406,7 +406,7 @@ systemDark.addEventListener("change", applyTheme);
       <p>The bank starts a transaction to prepare a report when account 42 holds $100. The $20 transfer finishes before the report first reads that account. By default, TiDB returns <strong>$100</strong>, the balance when the report’s transaction began, not the new $80.</p>
       <a class="lesson-diagram" href="images/tidb-01c-report-snapshot.jpeg" target="_blank" rel="noopener" title="Open full-size diagram in a new tab">
         <img src="images/tidb-01c-report-snapshot.jpeg" width="2720" height="1530" loading="lazy"
-             alt="At 9:00 the report starts a transaction. By 9:01 the transfer has lowered the balance to $80. At 9:02 the report reads the account for the first time and sees the original $100." />
+             alt="Three aligned timelines: the report transaction begins at 9:00 with no read yet and fixes its snapshot at 9:00. The transfer transaction begins between 9:00 and 9:01 and commits at 9:01, lowering the live balance from $100 to $80. At 9:02 the report reads account 42 for the first time and still sees $100." />
       </a>
       <p>The bank can spread independent payments across servers and still treat each transfer as one transaction. Its application can keep asking for balances by account ID. But with the table split across servers, <a href="#lesson=architecture">how does TiDB find account 42?</a></p>
     </article>

@@ -80,20 +80,31 @@ Create a 16:9 diagram titled “Why does the report still see $100?”
 Subtitle: “Account 42 · TiDB’s default transaction behavior”.
 Use an opaque white page, flat vector, large navy Helvetica, generous spacing, no gradients or decoration.
 
-Draw one shared left-to-right timeline with three aligned columns: “9:00”, “9:01”, “9:02”.
-Use pale vertical guides. The two horizontal lanes must share these exact time positions.
-Top lane “Bank balance”: at 9:00 show “$100”. At 9:01 put an orange divider and label
-“$20 transfer completes”. Change the live balance to “$80” and carry it through 9:02.
-Bottom lane “Report”: at 9:00 place “Transaction starts”. Start a thin blue line here, labeled
-“View from 9:00”. Keep it level through 9:01. At 9:02 end it at “First balance check” and
-a large blue “$100”. Vertically align the live $80 above the report’s $100 at 9:02.
-Footer: “The report uses the balance from the start of its transaction.”
+Draw one shared left-to-right timeline with three evenly spaced columns labeled across the top: “9:00”, “9:01”, “9:02”.
+Use faint vertical dashed guides down through all three lanes so events align cleanly with their timestamps.
+
+Lane 1 “Live balance”:
+- From 9:00 to 9:01 show a rounded gray card “$100”.
+- Right on the 9:01 vertical line put a small solid dot where the balance changes to orange “$80”, carried horizontally through 9:02 (“$80”).
+
+Lane 2 “Transfer transaction”:
+- Start between 9:00 and 9:01 with an orange pill “BEGIN · −$20”.
+- Draw a short dashed orange bar to the 9:01 vertical line.
+- Right on the 9:01 line put a solid dark vertical bar labeled “COMMIT” with a thin orange upward arrow to Lane 1 showing it changes the live balance to $80.
+
+Lane 3 “Report transaction”:
+- Right on the 9:00 line place a blue pill “BEGIN” with a small label underneath: “No read yet”.
+- Run a horizontal blue bar from 9:00 to 9:02 labeled “Snapshot fixed at 9:00”.
+- Right on the 9:02 line end the bar at a highlighted blue card: “First read” and a large “$100”.
+- Put a small muted note right below or beside the 9:02 card: “Live balance is already $80”.
+
+Footer: “The report sees the balance from when its transaction began (9:00).”
 
 The report does NOT read the account at 9:00. There is exactly ONE report read, at 9:02.
-Do not imply that the transfer waited, failed or reversed. Do not add jargon, SQL or extra text.
+The transfer starts AFTER 9:00 and commits AT 9:01. Do not imply the transfer waited, failed or reversed.
 ```
 
-**Check:** Only one actual report read. This is different from lesson 07, where the reader checks twice.
+**Check:** Three distinct lanes (`Live balance`, `Transfer transaction`, `Report transaction`). Transfer starts after 9:00 and commits cleanly at 9:01, flipping live balance from $100 to $80. Report begins at 9:00 with no read yet and performs exactly ONE read at 9:02, returning $100.
 
 ### 01D · MySQL vs. TiDB
 
